@@ -11,10 +11,11 @@ import { lintSkills } from "../../harness/scripts/lint-skills.mjs";
 import { buildDesiredOutputs, syncHarness } from "../../harness/sync/sync.mjs";
 
 describe("four-tool sync, linters, context-pack, and repo-infra", () => {
-  it("compiles native adapters for agy, claude, cursor, and codex with resolved model tiers", () => {
+  it("compiles native adapters for agy (swarm), claude, cursor, and codex with 7-tier model routing and turn caps", () => {
     const outputs = buildDesiredOutputs();
     expect(outputs.has(".agents/hooks.json")).toBe(true);
-    expect(outputs.has("harness/generated/agy-subagents.json")).toBe(true);
+    expect(outputs.has("harness/generated/agy-swarm.json")).toBe(true);
+    expect(outputs.has("harness/generated/agy-subagents.json")).toBe(false);
     expect(outputs.has(".claude/settings.json")).toBe(true);
     expect(outputs.has(".claude/agents/lens-reviewer.md")).toBe(true);
     expect(outputs.has(".cursor/hooks.json")).toBe(true);
@@ -25,24 +26,64 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
     expect(outputs.has(".codex/agents/lens-reviewer.toml")).toBe(true);
 
     const claudeReviewer = outputs.get(".claude/agents/lens-reviewer.md") || "";
-    expect(claudeReviewer).toContain("model: opus");
+    expect(claudeReviewer).toContain("model: sonnet");
+    expect(claudeReviewer).toContain("effort: medium");
+    expect(claudeReviewer).toContain("maxTurns: 8");
     expect(claudeReviewer).toContain("tools: Read, Grep, Glob");
 
-    const agyManifest = JSON.parse(outputs.get("harness/generated/agy-subagents.json") || "{}");
+    const claudeJudge = outputs.get(".claude/agents/triage-judge.md") || "";
+    expect(claudeJudge).toContain("model: sonnet");
+    expect(claudeJudge).toContain("effort: high");
+    expect(claudeJudge).toContain("maxTurns: 6");
+
+    const claudeResearcher = outputs.get(".claude/agents/researcher.md") || "";
+    expect(claudeResearcher).toContain("model: opus");
+    expect(claudeResearcher).toContain("effort: medium");
+
+    const claudeExplorer = outputs.get(".claude/agents/explorer.md") || "";
+    expect(claudeExplorer).toContain("model: sonnet");
+    expect(claudeExplorer).toContain("effort: low");
+
+    const agyManifest = JSON.parse(outputs.get("harness/generated/agy-swarm.json") || "{}");
+    expect(agyManifest.mode).toBe("swarm");
     expect(agyManifest.subagent_max_depth).toBe(1);
     expect(agyManifest.parallel_worktrees_max).toBe(7);
     expect(agyManifest.parallel_readonly_agents_max).toBe(7);
-    expect(agyManifest.agents["lens-reviewer"].model).toBe("pro");
-    expect(agyManifest.agents["lens-reviewer"].maxTurns).toBe(12);
-    expect(agyManifest.agents.explorer.model).toBe("flash");
-    expect(agyManifest.agents.builder.enableWriteTools).toBe(true);
+    expect(agyManifest.orchestrator.model).toBe("gemini-pro-orchestrator-neon");
+    expect(agyManifest.agents["lens-reviewer"].model).toBe("gemini-4-hydrogen-medium");
+    expect(agyManifest.agents["lens-reviewer"].maxTurns).toBe(8);
+    expect(agyManifest.agents["lens-reviewer"].maxExplorationTurns).toBe(3);
+    expect(agyManifest.agents["lens-reviewer"].readOnly).toBe(true);
+    expect(agyManifest.agents["lens-reviewer"].killAfterRound).toBe(true);
+    expect(agyManifest.agents["triage-judge"].model).toBe("gemini-4-hydrogen-high");
+    expect(agyManifest.agents["triage-judge"].maxTurns).toBe(6);
+    expect(agyManifest.agents["triage-judge"].maxExplorationTurns).toBe(2);
+    expect(agyManifest.agents["triage-judge"].killAfterRound).toBe(true);
+    expect(agyManifest.agents.researcher.model).toBe("gemini-4-neon-medium");
+    expect(agyManifest.agents.explorer.model).toBe("gemini-4-hydrogen-low");
+    expect(agyManifest.agents.builder.model).toBe("gemini-4-hydrogen-medium");
+    expect(agyManifest.agents.builder.readOnly).toBe(false);
+    expect(agyManifest.agents.builder.workspace).toBe("share");
 
     const codexConfig = outputs.get(".codex/config.toml") || "";
     expect(codexConfig).toContain("max_threads = 7");
     expect(codexConfig).toContain("max_depth = 1");
 
+    const codexReviewer = outputs.get(".codex/agents/lens-reviewer.toml") || "";
+    expect(codexReviewer).toContain('model = "gpt-5.3-codex"');
+    expect(codexReviewer).toContain('model_reasoning_effort = "medium"');
+    expect(codexReviewer).toContain("at most 3 exploration turns");
+
+    const codexJudge = outputs.get(".codex/agents/triage-judge.toml") || "";
+    expect(codexJudge).toContain('model = "gpt-5.3-codex"');
+    expect(codexJudge).toContain('model_reasoning_effort = "high"');
+    expect(codexJudge).toContain("at most 2 exploration turns");
+
     const cursorReviewer = outputs.get(".cursor/agents/lens-reviewer.md") || "";
-    expect(cursorReviewer).toContain("Stay within 12 turns and nesting depth <= 1");
+    expect(cursorReviewer).toContain("model: fast");
+    expect(cursorReviewer).toContain(
+      "Stay within 8 total turns (at most 3 exploration turns outside supplied artifacts and anchors) and nesting depth <= 1",
+    );
   });
 
   it("verifies zero sync drift and passes skill, docs-truth, and secret linters", () => {

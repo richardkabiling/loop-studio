@@ -1,9 +1,15 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   assembleJudgePrompt,
   assembleReviewPrompts,
   evaluateNextRoundPolicy,
   evaluateTriageRoute,
+  loadAnchorsFromFile,
+  parseAnchorSpec,
+  writeReviewPromptsToDir,
 } from "../../harness/scripts/lens-assemble.mjs";
 import { lintRubrics } from "../../harness/scripts/lint-rubrics.mjs";
 
@@ -13,12 +19,16 @@ describe("harness-rubrics & lens-assemble", () => {
     expect(res.errors).toEqual([]);
   });
 
-  it("assembles deduplicated per-lens prompts with sibling lateral exclusion", () => {
+  it("assembles deduplicated per-lens prompts with anchors, turn budgets, sibling exclusion, and file output", () => {
     const prompts = assembleReviewPrompts({
       phaseId: "design",
       targetId: "server",
       artifactPath: "docs/sdlc/001-demo/design/server.md",
       supportingArtifacts: ["docs/sdlc/001-demo/intent.md"],
+      anchors: [
+        "loop.yaml#L69-L90::gate caps",
+        { path: "harness/guards/policy.mjs", span: "L1-L40", note: "safety rules" },
+      ],
       roundNumber: 2,
       diffPath: "/tmp/round2.diff",
       handled: [
@@ -38,18 +48,50 @@ describe("harness-rubrics & lens-assemble", () => {
       "local-safety-isolation",
       "schema-contract-wiring",
     ]);
+    expect(prompts[0]?.maxTurns).toBe(8);
+    expect(prompts[0]?.maxExplorationTurns).toBe(3);
+    expect(prompts[0]?.prompt).toContain(
+      "stay within 8 total turns and at most 3 exploration turns",
+    );
+    expect(prompts[0]?.prompt).toContain("## Anchors & reference files");
+    expect(prompts[0]?.prompt).toContain("`loop.yaml#L69-L90` — gate caps");
+    expect(prompts[0]?.prompt).toContain("`harness/guards/policy.mjs#L1-L40` — safety rules");
     expect(prompts[0]?.prompt).toContain("Review only what changed: /tmp/round2.diff");
     expect(prompts[0]?.prompt).toContain("F-1 (fixed)");
     expect(prompts[0]?.prompt).toContain("handoff-resume-lifecycle");
     expect(prompts[0]?.prompt).not.toContain(
       "- **Intent Fit & Proportionality** (`intent-fit-proportionality`)",
     );
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-prompts-"));
+    try {
+      const anchorsTxt = path.join(tmp, "anchors.txt");
+      fs.writeFileSync(anchorsTxt, "# comment\nloop.yaml#L1-L20::top config\nAGENTS.md\n");
+      const loadedTxt = loadAnchorsFromFile(anchorsTxt);
+      expect(loadedTxt).toEqual([
+        parseAnchorSpec("loop.yaml#L1-L20::top config"),
+        parseAnchorSpec("AGENTS.md"),
+      ]);
+
+      const written = writeReviewPromptsToDir(prompts, path.join(tmp, "out"), {
+        phase: "design",
+        target: "server",
+        round: 2,
+        artifactPath: "docs/sdlc/001-demo/design/server.md",
+      });
+      expect(fs.existsSync(written.manifestFile)).toBe(true);
+      expect(written.manifest.prompts).toHaveLength(4);
+      expect(fs.existsSync(written.manifest.prompts[0]?.promptFile || "")).toBe(true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
-  it("assembles judge prompt with all triage axes and findings", () => {
+  it("assembles hard-fallback judge prompt with anchors, turn budget, all triage axes, and findings", () => {
     const prompt = assembleJudgePrompt({
       phaseId: "intent",
       artifactPath: "docs/sdlc/001-demo/intent.md",
+      anchors: ["loop.yaml#targets::valid target catalog"],
       findings: [
         {
           id: "F-1",
@@ -63,6 +105,9 @@ describe("harness-rubrics & lens-assemble", () => {
       ],
     });
 
+    expect(prompt).toContain("stay within 6 total turns and at most 2 exploration turns");
+    expect(prompt).toContain("## Anchors & reference files");
+    expect(prompt).toContain("`loop.yaml#targets` — valid target catalog");
     expect(prompt).toContain("### `validity`");
     expect(prompt).toContain("### `severity`");
     expect(prompt).toContain("### `deferrability`");
@@ -126,7 +171,7 @@ describe("harness-rubrics & lens-assemble", () => {
     ).toBe("escalate");
   });
 
-  it("enforces round caps (>7 requires human approval, round>=2 requires diff or full) and next-round policy", () => {
+  it("enforces round caps (1 default, 2-4 conditional on critical/major, 5+ human gate) and next-round policy", () => {
     expect(() =>
       assembleReviewPrompts({
         phaseId: "intent",
@@ -148,22 +193,22 @@ describe("harness-rubrics & lens-assemble", () => {
       assembleReviewPrompts({
         phaseId: "intent",
         artifactPath: "docs/sdlc/001-demo/intent.md",
-        roundNumber: 8,
+        roundNumber: 5,
         fullReview: true,
       }),
-    ).toThrow(/hard_max_rounds \(7\)/);
+    ).toThrow(/hard_max_rounds \(4\)/);
 
     expect(
       assembleReviewPrompts({
         phaseId: "intent",
         artifactPath: "docs/sdlc/001-demo/intent.md",
-        roundNumber: 8,
+        roundNumber: 5,
         fullReview: true,
         approveExtendedRounds: true,
       }).length,
     ).toBeGreaterThan(0);
 
-    // Clean round exits early
+    // Clean round exits immediately
     const clean = evaluateNextRoundPolicy([
       { disposition: "defer", axes: { severity: "minor" } },
       { disposition: "drop", axes: { severity: "nit" } },
@@ -171,23 +216,24 @@ describe("harness-rubrics & lens-assemble", () => {
     expect(clean.clean).toBe(true);
     expect(clean.needsNextRound).toBe(false);
 
-    // Round 3 with only minor fix stops for human instead of entering rounds 4-7
-    const minorAt3 = evaluateNextRoundPolicy(
+    // Round 1 with only minor fix exits to local approval after fixing (no Round 2 required)
+    const minorAt1 = evaluateNextRoundPolicy(
       [{ disposition: "fix", axes: { severity: "minor" } }],
-      { roundNumber: 3 },
+      { roundNumber: 1 },
     );
-    expect(minorAt3.canContinueAutonomously).toBe(false);
-    expect(minorAt3.requiresHumanApproval).toBe(true);
-    expect(minorAt3.nextReviewMode).toBe("diff");
+    expect(minorAt1.needsNextRound).toBe(false);
+    expect(minorAt1.canContinueAutonomously).toBe(false);
+    expect(minorAt1.requiresHumanApproval).toBe(false);
 
-    // Round 3 with major fix continues autonomously to Round 4 (diff-only)
-    const majorAt3 = evaluateNextRoundPolicy(
+    // Round 1 with major fix continues autonomously to Round 2 (diff-only)
+    const majorAt1 = evaluateNextRoundPolicy(
       [{ disposition: "fix", axes: { severity: "major" } }],
-      { roundNumber: 3 },
+      { roundNumber: 1 },
     );
-    expect(majorAt3.canContinueAutonomously).toBe(true);
-    expect(majorAt3.nextRoundNumber).toBe(4);
-    expect(majorAt3.nextReviewMode).toBe("diff");
+    expect(majorAt1.needsNextRound).toBe(true);
+    expect(majorAt1.canContinueAutonomously).toBe(true);
+    expect(majorAt1.nextRoundNumber).toBe(2);
+    expect(majorAt1.nextReviewMode).toBe("diff");
 
     // Round 3 with critical fix continues autonomously to Round 4 with full re-review
     const critAt3 = evaluateNextRoundPolicy(
@@ -195,15 +241,25 @@ describe("harness-rubrics & lens-assemble", () => {
       { roundNumber: 3 },
     );
     expect(critAt3.canContinueAutonomously).toBe(true);
+    expect(critAt3.nextRoundNumber).toBe(4);
     expect(critAt3.nextReviewMode).toBe("full");
 
-    // Round 7 requires human approval for Round 8
-    const critAt7 = evaluateNextRoundPolicy(
+    // Round 4 with critical/major requires human gate for Round 5
+    const critAt4 = evaluateNextRoundPolicy(
       [{ disposition: "fix", axes: { severity: "critical" } }],
-      { roundNumber: 7 },
+      { roundNumber: 4 },
     );
-    expect(critAt7.canContinueAutonomously).toBe(false);
-    expect(critAt7.requiresHumanApproval).toBe(true);
-    expect(critAt7.nextRoundNumber).toBe(8);
+    expect(critAt4.needsNextRound).toBe(true);
+    expect(critAt4.canContinueAutonomously).toBe(false);
+    expect(critAt4.requiresHumanApproval).toBe(true);
+    expect(critAt4.nextRoundNumber).toBe(5);
+
+    // Round 4 with only minor fix exits without needing Round 5
+    const minorAt4 = evaluateNextRoundPolicy(
+      [{ disposition: "fix", axes: { severity: "minor" } }],
+      { roundNumber: 4 },
+    );
+    expect(minorAt4.needsNextRound).toBe(false);
+    expect(minorAt4.requiresHumanApproval).toBe(false);
   });
 });

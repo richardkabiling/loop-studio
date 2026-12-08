@@ -18,4 +18,4 @@ You implement exactly one Work Item in an isolated git worktree on branch `wi/<i
 - Return a concise handoff summary (under 1,500 tokens) listing changed files, tests run (trimmed to summary/failures), and AC IDs verified.
 
 ## Turn & Depth Budget
-- Stay within 30 turns and nesting depth <= 1 (do not spawn sub-subagents).
+- Stay within 30 total turns and nesting depth <= 1 (do not spawn sub-subagents).

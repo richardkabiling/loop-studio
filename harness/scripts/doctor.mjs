@@ -95,7 +95,7 @@ checks.push({
   name: "TypeSafe AI / Jev triage key",
   ok: true,
   detail: hasTypesafeKey
-    ? "TYPESAFE_API_KEY configured (Jev primary cascade active)"
+    ? "TYPESAFE_API_KEY configured (Jev primary triage active; System-2 judge is hard fallback only)"
     : "not set (will gracefully fall back to System-2 triage-judge)",
   fix: "Optional: copy .env.example to .env and set TYPESAFE_API_KEY.",
 });

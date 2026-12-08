@@ -31,27 +31,51 @@ planning:
 model_routing:
   tiers:
     reasoning:
-      purpose: Intent grilling, design tradeoffs, plan decomposition, improve root-cause analysis, context-less reviews & triage judging
+      purpose: Intent grilling, design tradeoffs, plan decomposition, improve root-cause analysis
+    orchestrator:
+      purpose: Coordinating parallel swarm/worktree waves, multi-target dispatch, and gate orchestration
+    researcher:
+      purpose: Primary-source documentation, specification, and codebase research
     author:
       purpose: Build implementation, tests, writing structured artifacts
+    review:
+      purpose: Context-less multi-lens artifact and diff reviews
+    judge:
+      purpose: System-2 hard-fallback triage judgment (used only when Jev is offline, errors, or payload exceeds cap)
     fast:
       purpose: Codebase exploration, doc/link lookups, mechanical transforms, routine/expedited screens
   tool_maps:
     agy:
-      reasoning: { model: pro }
-      author: { model: inherit }
-      fast: { model: flash }
+      reasoning: { model: gemini-4-neon-high }
+      orchestrator: { model: gemini-pro-orchestrator-neon }
+      researcher: { model: gemini-4-neon-medium }
+      author: { model: gemini-4-hydrogen-medium }
+      review: { model: gemini-4-hydrogen-medium }
+      judge: { model: gemini-4-hydrogen-high }
+      fast: { model: gemini-4-hydrogen-low }
     claude:
       reasoning: { model: opus, effort: high }
+      orchestrator: { model: opus, effort: medium }
+      researcher: { model: opus, effort: medium }
       author: { model: sonnet, effort: medium }
-      fast: { model: haiku, effort: low }
+      review: { model: sonnet, effort: medium }
+      judge: { model: sonnet, effort: high }
+      fast: { model: sonnet, effort: low }
     cursor:
       reasoning: { model: inherit }
+      orchestrator: { model: inherit }
+      researcher: { model: inherit }
       author: { model: inherit }
+      review: { model: fast }
+      judge: { model: inherit }
       fast: { model: fast }
     codex:
       reasoning: { model: gpt-5.4, effort: high }
+      orchestrator: { model: gpt-5.4, effort: medium }
+      researcher: { model: gpt-5.4, effort: medium }
       author: { model: gpt-5.3-codex, effort: medium }
+      review: { model: gpt-5.3-codex, effort: medium }
+      judge: { model: gpt-5.3-codex, effort: high }
       fast: { model: gpt-5.3-codex-spark, effort: low }
 
 context_packs:
@@ -74,8 +98,8 @@ gates:
     tier0: {}
     tier1: {}
     lens_review:
-      default_max_rounds: 3
-      hard_max_rounds: 7
+      default_max_rounds: 1
+      hard_max_rounds: 4 # Rounds 2-4 conditional on critical/major AND escalate/fix/verify; Round 5+ requires human gate
       extended_rounds_match: all # AND across dispositions and severities
       extended_rounds_dispositions: [escalate, fix, verify]
       extended_rounds_severities: [critical, major]
@@ -96,10 +120,11 @@ triage_cascade:
   provider: typesafe-jev
   formulation: axis-1to1 # 1:1 dynamically generated from lenses/axis-*.yaml + evidence_grounded Noul
   dedupe_formulation: priorNoulChoice # O(N) 1-vs-earlier Noul + speculative Choice (--dedupe)
-  default_mode: cascade # cascade (primary Jev + System-2 fallback) | shadow | system2-only
+  default_mode: primary # primary (100% Jev argmax; System-2 is hard fallback only) | shadow | system2-only
+  system2_escalation: false # Per-finding System-1 -> System-2 escalation is disabled; System-2 runs only on hard fallback
   fallback_on_missing_key_or_error: system2
   trace_dir: .loop-studio/triage-traces # gitignored local JSONL traces for loop-improve
-  thresholds:
+  thresholds: # Non-blocking warning thresholds logged in traces/receipts (except dedupe_min_prob & max_state_chars)
     evidence_min_prob: 0.7
     critical_max_prob: 0.3
     choice_min_prob: 0.7

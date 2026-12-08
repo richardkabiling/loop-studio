@@ -10,7 +10,7 @@
 
 - [ ] `npm run check:tier0` passed
 - [ ] Target Tier 1 tests (`npm run test:tier1`) passed
-- [ ] Context-less lens review + triage judge completed (`rounds: __/2`; models: `___`)
+- [ ] Context-less lens review + primary Jev triage completed (`rounds: __/1 default [2–4 conditional]`; models: `___`; System-2 hard fallback: `none`)
 - [ ] No unresolved `fix`, `verify`, or `escalate` findings
 - [ ] Author reviewed diff before opening PR
 

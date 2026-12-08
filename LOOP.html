@@ -1253,15 +1253,15 @@
       <div class="section-head">
         <div>
           <span class="section-num">Section 03 · Quality &amp; Review Architecture</span>
-          <h2 id="h-local-gate">Local Gate, Context-Less Lenses &amp; System-1 Jev Cascade</h2>
+          <h2 id="h-local-gate">Local Gate, Context-Less Lenses &amp; Primary System-1 Jev Triage</h2>
           <p class="section-desc">
-            Deterministic checks run first. Only after they pass do fresh, context-less read-only reviewers inspect the artifact, feeding findings through a two-tier System-1 (Jev) → System-2 (Triage Judge) cascade and deterministic <code>triage.yaml</code> routing.
+            Deterministic checks run first. Only after they pass do fresh, context-less read-only reviewers (anchored via file references, capped at 8 turns / 3 exploration turns) inspect the artifact, feeding findings through primary System-1 (Jev) argmax triage and deterministic <code>triage.yaml</code> routing. System-2 (Triage Judge) runs strictly as a hard fallback.
           </p>
         </div>
       </div>
 
       <div class="panel">
-        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble and parallel read-only lens reviewers, System-1 Jev dedupe and triage cascade, optional System-2 triage judge for escalated findings, deterministic triage.yaml routing, and explicit human approval.">
+        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble with anchors and parallel read-only lens reviewers, System-1 Jev dedupe and primary argmax triage, System-2 triage judge hard fallback only, deterministic triage.yaml routing, and explicit human approval.">
           <svg viewBox="0 0 1140 165" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1281,7 +1281,7 @@
             <rect x="206" y="24" width="170" height="94" rx="8" fill="#ffffff" stroke="#161b22" stroke-width="1.6" />
             <text x="218" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#525c6b">2. PARALLEL REVIEW</text>
             <text x="218" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Lens Reviewers</text>
-            <text x="218" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">lens-assemble.mjs</text>
+            <text x="218" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">anchors · 8t / 3exp</text>
             <text x="218" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">Fresh · Read-only</text>
 
             <line x1="376" y1="71" x2="403" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
@@ -1290,15 +1290,15 @@
             <text x="419" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#1d4ed8">3. SYSTEM-1 (JEV)</text>
             <text x="419" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Dedupe &amp; Triage</text>
             <text x="419" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">jev-triage.mjs</text>
-            <text x="419" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">O(N) + axis-1to1</text>
+            <text x="419" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">100% argmax settle</text>
 
             <line x1="585" y1="71" x2="612" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
 
             <rect x="616" y="24" width="168" height="94" rx="8" fill="#fef3e2" stroke="#b45309" stroke-width="1.6" stroke-dasharray="5 3" />
-            <text x="628" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#b45309">4. SYSTEM-2 (IF ESC)</text>
+            <text x="628" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#b45309">4. HARD FALLBACK</text>
             <text x="628" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Triage Judge</text>
-            <text x="628" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">Critical / uncertain</text>
-            <text x="628" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">/ &gt;64KB / offline</text>
+            <text x="628" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">Offline / API err</text>
+            <text x="628" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">/ &gt;64KB · 6t / 2exp</text>
 
             <line x1="784" y1="71" x2="811" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
 
@@ -1318,21 +1318,21 @@
 
             <!-- Round cap annotation -->
             <path d="M 891 118 L 891 146 L 291 146 L 291 122" fill="none" stroke="#be185d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr2)" />
-            <rect x="376" y="135" width="430" height="20" rx="10" fill="#fcebf3" stroke="#f9a8d4" />
-            <text x="591" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">Default 3 rounds · 4–7 on critical/major · &gt;7 human OK</text>
+            <rect x="346" y="135" width="490" height="20" rx="10" fill="#fcebf3" stroke="#f9a8d4" />
+            <text x="591" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">Default 1 round · 2–4 on critical/major · 5+ human gate</text>
           </svg>
         </div>
 
         <!-- Thresholds Strip -->
-        <div class="threshold-strip" aria-label="Jev triage cascade thresholds">
-          <span class="kv-chip"><strong>mode:</strong> cascade (shadow / system2-only)</span>
+        <div class="threshold-strip" aria-label="Jev primary triage settings and warning thresholds">
+          <span class="kv-chip"><strong>mode:</strong> primary (shadow / system2-only)</span>
           <span class="kv-chip"><strong>dedupe:</strong> priorNoulChoice &ge; 0.80</span>
-          <span class="kv-chip"><strong>evidence_min:</strong> &ge; 0.70</span>
-          <span class="kv-chip"><strong>critical_max:</strong> &le; 0.30</span>
-          <span class="kv-chip"><strong>choice_min:</strong> &ge; 0.70</span>
-          <span class="kv-chip"><strong>drop_min:</strong> &ge; 0.80</span>
+          <span class="kv-chip"><strong>warn evidence:</strong> &lt; 0.70</span>
+          <span class="kv-chip"><strong>warn critical:</strong> &gt; 0.30</span>
+          <span class="kv-chip"><strong>warn choice:</strong> &lt; 0.70</span>
+          <span class="kv-chip"><strong>warn drop:</strong> &lt; 0.80</span>
           <span class="kv-chip"><strong>state_cap:</strong> 64,000 chars</span>
-          <span class="kv-chip"><strong>offline fallback:</strong> system2</span>
+          <span class="kv-chip"><strong>hard fallback:</strong> system2 only</span>
         </div>
 
         <!-- 5 Deterministic Dispositions -->
@@ -1562,7 +1562,7 @@
 
             <!-- 4 Tool Outputs -->
             <rect x="684" y="12" width="424" height="28" rx="6" fill="#f3eefe" stroke="#6d28d9" />
-            <text x="696" y="30" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Antigravity (agy) → .agents/hooks.json + harness/generated/agy-subagents.json</text>
+            <text x="696" y="30" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Antigravity (agy) → .agents/hooks.json + harness/generated/agy-swarm.json</text>
 
             <rect x="684" y="46" width="424" height="28" rx="6" fill="#fef3e2" stroke="#b45309" />
             <text x="696" y="64" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Claude Code      → .claude/settings.json, .claude/agents/, CLAUDE.md</text>
@@ -1592,23 +1592,51 @@
               </thead>
               <tbody>
                 <tr>
-                  <td><strong><code>reasoning</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Grill, design, plan, reviews, judge</span></td>
-                  <td><code>pro</code></td>
+                  <td><strong><code>reasoning</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Grill, design, plan, improve</span></td>
+                  <td><code>gemini-4-neon-high</code></td>
                   <td><code>opus</code> (high)</td>
                   <td><code>inherit</code></td>
                   <td><code>gpt-5.4</code> (high)</td>
                 </tr>
                 <tr>
-                  <td><strong><code>author</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Build code, tests, artifacts</span></td>
+                  <td><strong><code>orchestrator</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Swarm &amp; parallel wave coordination</span></td>
+                  <td><code>gemini-pro-orchestrator-neon</code></td>
+                  <td><code>opus</code> (med)</td>
                   <td><code>inherit</code></td>
-                  <td><code>sonnet</code> (medium)</td>
+                  <td><code>gpt-5.4</code> (med)</td>
+                </tr>
+                <tr>
+                  <td><strong><code>researcher</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Primary-source docs &amp; spec research</span></td>
+                  <td><code>gemini-4-neon-medium</code></td>
+                  <td><code>opus</code> (med)</td>
+                  <td><code>inherit</code></td>
+                  <td><code>gpt-5.4</code> (med)</td>
+                </tr>
+                <tr>
+                  <td><strong><code>author</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Build code, tests, artifacts</span></td>
+                  <td><code>gemini-4-hydrogen-medium</code></td>
+                  <td><code>sonnet</code> (med)</td>
                   <td><code>inherit</code></td>
                   <td><code>gpt-5.3-codex</code> (med)</td>
                 </tr>
                 <tr>
+                  <td><strong><code>review</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Context-less multi-lens reviews</span></td>
+                  <td><code>gemini-4-hydrogen-medium</code></td>
+                  <td><code>sonnet</code> (med)</td>
+                  <td><code>fast</code></td>
+                  <td><code>gpt-5.3-codex</code> (med)</td>
+                </tr>
+                <tr>
+                  <td><strong><code>judge</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">System-2 hard-fallback triage</span></td>
+                  <td><code>gemini-4-hydrogen-high</code></td>
+                  <td><code>sonnet</code> (high)</td>
+                  <td><code>inherit</code></td>
+                  <td><code>gpt-5.3-codex</code> (high)</td>
+                </tr>
+                <tr>
                   <td><strong><code>fast</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Explore, lookups, routine screens</span></td>
-                  <td><code>flash</code></td>
-                  <td><code>haiku</code> (low)</td>
+                  <td><code>gemini-4-hydrogen-low</code></td>
+                  <td><code>sonnet</code> (low)</td>
                   <td><code>fast</code></td>
                   <td><code>gpt-5.3-codex-spark</code> (low)</td>
                 </tr>
@@ -1616,7 +1644,7 @@
             </table>
           </div>
           <p style="margin:10px 0 0; font-size:12px; color:var(--ink-muted);">
-            <strong>5 Canonical Subagents (<code>harness/agents/</code>):</strong> <code>explorer</code> (fast, read-only), <code>researcher</code> (fast, read-only), <code>builder</code> (author, worktree), <code>lens-reviewer</code> (reasoning, read-only), <code>triage-judge</code> (reasoning, read-only).
+            <strong>5 Canonical Agents (<code>harness/agents/</code>):</strong> <code>explorer</code> (fast, 10t), <code>researcher</code> (researcher, 15t), <code>builder</code> (author, worktree, 30t), <code>lens-reviewer</code> (review, 8t / 3 explore), <code>triage-judge</code> (judge hard-fallback, 6t / 2 explore). In <code>agy</code>, all 5 run via <code>swarm</code> (<code>agy-swarm.json</code>).
           </p>
         </div>
 

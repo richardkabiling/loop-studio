@@ -33,16 +33,16 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 ## Local Gate & Context-Less Lens Reviews
 
 1. Run deterministic checks (`npm run check:tier0`; plus `npm run test:tier1` on `build`). Retry limits come from `loop.yaml` `gates` (`gates.defaults`: 3 fix attempts / 2 consecutive identical repeats; `gates.distributed.ci`: 2 / 2).
-2. Assemble context-less reviewer prompts with `node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--round N --diff <path> | --full]`.
-3. Spawn read-only `lens-reviewer` subagents in parallel (fresh context, no parent conversation history; in `agy`, load role specs from `harness/generated/agy-subagents.json`).
-4. Run primary System-1 dedupe & triage with `node harness/scripts/jev-triage.mjs --dedupe --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] --findings <file.json> --out <dir>` *(run as its own command with outbound access to `https://api.typesafe.ai`; collapses O(N) paraphrased duplicates before triage, enforces `max_findings_per_lens: 5` by sorting overflow descending by expected severity + `block` probability, and auto-escalates ungrounded, `critical`, uncertain, oversized >64 KB, or offline/error findings to System-2)*.
-5. If `<dir>/escalated-findings.json` is non-empty, run a single context-less `triage-judge` subagent via `lens-assemble.mjs judge`, then merge and verify deterministic dispositions with `node harness/scripts/lens-assemble.mjs route --jev <dir>/jev-result.json [--judgments <sys2.json>]`.
-   - `fix` / `verify`: block local approval and require a next review round.
-   - `escalate`: stop and ask the human, then require a next review round after resolution.
+2. Assemble context-less reviewer prompts with `node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--anchor <path[#span][::note]>...] [--out <dir>] [--round N --diff <path> | --full]`.
+3. Spawn read-only `lens-reviewer` workers in parallel with fresh context (no parent conversation history; `max_turns: 8`, `max_exploration_turns: 3`). In **`agy`**, dispatch all canonical roles via **`swarm`** using `harness/generated/agy-swarm.json` (`action: "add"` with each role's `model`, `workspace`, read-only brief note, and prompt file reference from `--out <dir>`) and **`kill` review/judge workers immediately after each round**.
+4. Run primary System-1 dedupe & triage with `node harness/scripts/jev-triage.mjs --dedupe --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] --findings <file.json> --out <dir>` *(run as its own command with outbound access to `https://api.typesafe.ai`; collapses O(N) paraphrased duplicates before triage, enforces `max_findings_per_lens: 5` descending by expected severity + `block` probability, and settles 100% of Jev-answered findings via direct argmax with non-blocking confidence/grounding warning metadata)*.
+5. **Hard fallback only:** Run a single context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`) via `lens-assemble.mjs judge` **only** when `<dir>/escalated-findings.json` is non-empty due to a hard fallback (missing `TYPESAFE_API_KEY`, API/network error, payload >64 KB, or explicit `--mode system2-only`/`shadow`). Merge and verify deterministic dispositions with `node harness/scripts/lens-assemble.mjs route --jev <dir>/jev-result.json [--judgments <sys2.json>] --phase <p> --round N`.
+   - `fix` / `verify`: resolve before local approval (`minor`-only after Round 1 fixes locally and exits without Round 2; `critical`/`major` triggers a follow-up round).
+   - `escalate`: stop and ask the human, then run a follow-up round after resolution.
    - `defer`: record follow-up (non-blocking).
    - `drop` (including `severity: nit`): log for `loop-improve` calibration.
-   - **Round caps (`gates.local.lens_review`):** exit early on any clean round; Rounds `1–3` run autonomously for `fix`/`verify`/`escalate`; Rounds `4–7` continue autonomously only when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`; **`> 7` requires explicit human approval** (`--approve-extended-rounds`). Follow-up rounds run **full** re-review after `critical`/`escalate` and **diff-only** (`--diff`) otherwise.
-6. Present the concise loop receipt (including Jev/System-2 triage breakdown) and stop for explicit human approval (`Approve`, `Approve with PR`, or `Open PR`).
+   - **Round caps (`gates.local.lens_review`):** Round `1` is the default (`default_max_rounds: 1`); clean rounds or `minor`-only fixes exit after Round 1. Rounds `2–4` (`hard_max_rounds: 4`) run conditionally/autonomously **only** when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`. **Round `5+` requires explicit human approval** (`--approve-extended-rounds`). Follow-up rounds run **full** re-review after `critical`/`escalate` and **diff-only** (`--diff`) otherwise.
+6. Present the concise loop receipt (including Jev settled/warning breakdown or System-2 hard-fallback note) and stop for explicit human approval (`Approve`, `Approve with PR`, or `Open PR`).
 
 ## Key Commands
 
@@ -53,8 +53,8 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 | `npm run harness:check` | Verify zero drift across 4-tool adapters & `AGENTS.md` < 24 KB |
 | `npm run check:tier0` | Run all Tier 0 checks (Biome, `tsc`, 7 custom linters) |
 | `npm run test:tier1` | Run Tier 1 Vitest unit & contract suite |
-| `node harness/scripts/lens-assemble.mjs --help` | Assemble context-less reviewer/judge prompts & evaluate `triage.yaml` |
-| `node harness/scripts/jev-triage.mjs --help` | Primary TypeSafe AI / Jev System-1 dedupe (`--dedupe`) & triage cascade (`cascade` default, `shadow`/`system2-only`, uses `.env` `TYPESAFE_API_KEY`) |
+| `node harness/scripts/lens-assemble.mjs --help` | Assemble context-less reviewer/judge prompts (with `--anchor` & `--out`) & evaluate `triage.yaml` |
+| `node harness/scripts/jev-triage.mjs --help` | Primary TypeSafe AI / Jev System-1 dedupe (`--dedupe`) & direct-argmax triage (`primary` default; System-2 hard fallback only; `shadow`/`system2-only`) |
 | `node harness/scripts/jev-tier-check.mjs --help` | System-1 change-tier diff guard (deterministic `path_floors` + Jev `tierChoice` for `routine`/`expedited` PRs) |
 | `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening guard (`guardChoice` 3-zone gate + offline regex fallback for `*.test.*` diffs) |
 | `node harness/scripts/context-pack.mjs --help` | Build minimal token-budgeted context pack for a phase/Work Item |

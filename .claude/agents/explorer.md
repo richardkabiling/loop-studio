@@ -1,7 +1,7 @@
 ---
 name: explorer
 description: "Rapidly scans repository files, symbols, and conventions on a fast model and returns a concise file-cited map."
-model: haiku
+model: sonnet
 effort: low
 maxTurns: 10
 tools: Read, Grep, Glob
