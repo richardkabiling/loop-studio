@@ -3,6 +3,9 @@ name: Improve
 artifact_under_review: Improvement finding record (docs/sdlc/improve/*.md) and any proposed harness, rubric, or eval change
 core_question: Is this harness or workflow change backed by concrete run evidence, proportionate to a local developer tool, and free of regressions?
 vocabulary_style: Run receipts, observed failure modes, promotion-ladder rungs, check/eval deltas, and harness file boundaries.
+proportionality_notes:
+  - "Prefer the lowest effective rung of the promotion ladder (rubric, skill, or lightweight deterministic check before new harness machinery or eval infrastructure)."
+  - "Prune obsolete prose or redundant rules whenever promoting a guardrail into code or schemas."
 max_findings: 5
 lenses:
   - improve-evidence
@@ -22,4 +25,4 @@ self_filters:
   - name: Evidence Check
     drop_if: The reviewer's finding asks to add extra harness rules or ceremony without a concrete observed failure or recurring friction.
   - name: Proportionality Check
-    drop_if: The reviewer's finding demands enterprise observability or heavy eval infrastructure disproportionate to a solo-maintained local developer tool.
+    drop_if: The reviewer's finding demands enterprise observability, heavy eval infrastructure, or harness ceremony disproportionate to the active proportionality notes.

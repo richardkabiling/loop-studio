@@ -1,7 +1,9 @@
 id: kb
 name: Knowledge Graph
 description: Curated local knowledge base (kb/) of primary-source-backed AI tool capabilities, stacks, and practices.
-proportionality_note: Curated local knowledge base of stacks, published skills, and AI practices in kb/, read by local skills/agents on a tight token budget. Prioritize primary-source accuracy, freshness, and cheap agent lookup over encyclopedic volume or graph-database machinery.
+proportionality_notes:
+  - "Curated local knowledge base of stacks, published skills, and AI practices in kb/, read by local skills/agents on a tight token budget."
+  - "Prioritize primary-source accuracy, freshness, and cheap agent lookup over encyclopedic volume or graph-database machinery."
 lenses:
   - knowledge-source-freshness
   - knowledge-retrieval-actionability

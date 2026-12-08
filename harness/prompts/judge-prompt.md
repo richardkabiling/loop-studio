@@ -9,9 +9,26 @@ Judge the review findings below for phase `{{phase.id}}` ({{phase.name}}){{#if t
 - Hard-fallback System-2 judge: evaluate each finding against the supplied artifacts and anchors without prior conversation context.
 - Turn & exploration budget: stay within {{budget.max_turns}} total turns and at most {{budget.max_exploration_turns}} exploration turns inspecting other repo files to verify specific claims. Batch parallel reads per turn and reserve your final turn for valid JSON output.
 - Score strictly from verified evidence, the phase contract, and the rubric below.
+{{#if repo.proportionality_notes}}
+- Repo proportionality:
+{{#each repo.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
+{{#if phase.proportionality_notes}}
+- Phase proportionality:
+{{#each phase.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
 {{#if target}}
 - Target scope: {{target.description}}
-- Proportionality: {{target.proportionality_note}}
+{{#if target.proportionality_notes}}
+- Target proportionality:
+{{#each target.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
 {{/if}}
 
 ## Supplied artifacts

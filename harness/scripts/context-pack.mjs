@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { REPO_ROOT, readYaml } from "./lib.mjs";
+import { REPO_ROOT, loadProportionalityNotes, readYaml } from "./lib.mjs";
 
 /**
  * @param {{
@@ -70,8 +70,9 @@ export function buildContextPack({
     if (fs.existsSync(path.join(root, tPath))) files.add(tPath);
   }
 
-  if (phase === "improve") {
-    files.add("lenses/improve/phase-improve.yaml");
+  const phaseRubric = `lenses/${phase}/phase-${phase}.yaml`;
+  if (fs.existsSync(path.join(root, phaseRubric))) {
+    files.add(phaseRubric);
   }
 
   const entries = [...files]
@@ -84,11 +85,13 @@ export function buildContextPack({
   const totalBytes = entries.reduce((sum, e) => sum + e.bytes, 0);
   const phaseCfg = loop.phases?.[phase] || {};
   const targetCfg = target ? (loop.targets || []).find((t) => t.id === target) : null;
+  const proportionality = loadProportionalityNotes({ phaseId: phase, targetId: target, root });
 
   return {
     phase,
     recommendedSessionTier: phaseCfg.recommended_session_tier || "reasoning",
     target: targetCfg || null,
+    proportionality,
     subagentReturnMaxTokens: loop.context_packs?.subagent_output_max_tokens ?? 2000,
     files: entries,
     totalBytes,

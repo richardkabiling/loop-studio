@@ -3,8 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  analyzeStructuralDiff,
+  checkProportionalityWithJev,
+  decideProportionalityFromJev,
+  extractPackageDepChanges,
+} from "../../harness/scripts/jev-proportionality-guard.mjs";
+import {
   checkTestGuardWithJev,
   decideTestGuardFromJev,
+  detectDeterministicTestProportionality,
   detectDeterministicTestWeakening,
   isTestFilePath,
   splitUnifiedDiffByFile,
@@ -405,5 +412,272 @@ diff --git a/packages/engine/src/run.test.ts b/packages/engine/src/run.test.ts
     });
     expect(offlineNormal.verdict).toBe("warn");
     expect(offlineNormal.results[0]?.verdict).toBe("fallback_warn");
+  });
+
+  it("checks test proportionality and wrong-tier signals alongside test weakening", async () => {
+    const bloatedTier1Diff = `--- a/tests/harness/sample.test.ts
++++ b/tests/harness/sample.test.ts
+@@ -1,1 +1,9 @@
++import { test } from '@playwright/test';
++class MockRunnerFactory {}
++vi.mock('./a');
++vi.mock('./b');
++vi.mock('./c');
++vi.mock('./d');
++vi.mock('./e');
++fetch('https://api.example.com/live');
++setTimeout(() => {}, 2500);`;
+
+    const signals = detectDeterministicTestProportionality(bloatedTier1Diff, {
+      file: "tests/harness/sample.test.ts",
+    });
+    expect(signals.some((s) => s.includes("heavy mocking"))).toBe(true);
+    expect(signals.some((s) => s.includes("custom mock/stub abstraction"))).toBe(true);
+    expect(signals.some((s) => s.includes("browser automation"))).toBe(true);
+    expect(signals.some((s) => s.includes("live external HTTP fetch"))).toBe(true);
+    expect(signals.some((s) => s.includes("setTimeout"))).toBe(true);
+
+    const overProp = decideTestGuardFromJev({
+      guard_choice: {
+        choice: "safe_test_change",
+        probabilities: {
+          safe_test_change: 0.95,
+          spec_aligned_update: 0.03,
+          weakened_or_unjustified: 0.02,
+        },
+      },
+      test_proportionality_choice: {
+        choice: "over_engineered_tests",
+        probabilities: {
+          proportional_tests: 0.02,
+          borderline_test_overhead: 0.06,
+          over_engineered_tests: 0.92,
+        },
+      },
+    });
+    expect(overProp.weakeningVerdict).toBe("allow");
+    expect(overProp.proportionalityVerdict).toBe("block");
+    expect(overProp.verdict).toBe("block");
+
+    const res = await checkTestGuardWithJev({
+      diff: bloatedTier1Diff,
+      targetId: "harness-runtime",
+      warnOnlyProportionality: true,
+      traceDir: null,
+      client: {
+        systemOne: async (req: {
+          state: {
+            target_tiers?: { id?: string } | null;
+            proportionality?: { repo?: string[] | null } | null;
+          };
+          questions: Record<string, unknown>;
+        }) => {
+          expect(req.questions).toHaveProperty("test_proportionality_choice");
+          expect(req.state.target_tiers?.id).toBe("harness-runtime");
+          expect(req.state.proportionality?.repo?.length).toBeGreaterThan(0);
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 200, output_tokens: 15 },
+            answers: {
+              guard_choice: {
+                choice: "safe_test_change",
+                probabilities: {
+                  safe_test_change: 0.96,
+                  spec_aligned_update: 0.02,
+                  weakened_or_unjustified: 0.02,
+                },
+              },
+              test_proportionality_choice: {
+                choice: "over_engineered_tests",
+                probabilities: {
+                  proportional_tests: 0.02,
+                  borderline_test_overhead: 0.07,
+                  over_engineered_tests: 0.91,
+                },
+              },
+            },
+          };
+        },
+      },
+    });
+    expect(res.verdict).toBe("warn");
+    expect(res.results[0]?.proportionalityVerdict).toBe("warn");
+  });
+});
+
+describe("Promoted System-1 Guard 4: Proportionality & Structural Diff Guard (jev-proportionality-guard)", () => {
+  it("extracts package.json dependency additions, TS AST symbols, pass-through wrappers, and fan-in", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-prop-"));
+    try {
+      fs.mkdirSync(path.join(tmp, "src"), { recursive: true });
+      const implPath = path.join(tmp, "src", "strategy.ts");
+      fs.writeFileSync(
+        implPath,
+        [
+          'import path from "node:path";',
+          "export interface RunnerStrategy<T> { run(input: T): string; }",
+          "export class RunnerFactory {",
+          "  create(name: string) { return path.basename(name); }",
+          "}",
+          "export function wrapA(x: string) { return runCore(x); }",
+          "export function wrapB(x: string) { return runCore(x); }",
+          "function runCore(x: string) { return x.trim(); }",
+        ].join("\n"),
+      );
+
+      const diff = `diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -10,2 +10,3 @@
+   "dependencies": {
++    "lodash": "^4.17.21"
+   }
+diff --git a/src/strategy.ts b/src/strategy.ts
+--- /dev/null
++++ b/src/strategy.ts
+@@ -0,0 +1,8 @@
++import path from "node:path";
++export interface RunnerStrategy<T> { run(input: T): string; }
++export class RunnerFactory {
++  create(name: string) { return path.basename(name); }
++}
++export function wrapA(x: string) { return runCore(x); }
++export function wrapB(x: string) { return runCore(x); }
++function runCore(x: string) { return x.trim(); }`;
+
+      const deps = extractPackageDepChanges(splitUnifiedDiffByFile(diff), tmp);
+      expect(deps.added).toEqual([
+        { file: "package.json", section: "dependencies", name: "lodash", version: "^4.17.21" },
+      ]);
+
+      const summary = analyzeStructuralDiff({ diff, root: tmp });
+      expect(summary.newFiles).toEqual(["src/strategy.ts"]);
+      expect(summary.lowConsumerAbstractions.map((a) => a.symbol)).toEqual([
+        "src/strategy.ts::RunnerStrategy",
+        "src/strategy.ts::RunnerFactory",
+      ]);
+      expect(summary.passThroughWrappers).toEqual([
+        "src/strategy.ts: RunnerFactory.create -> path.basename",
+        "src/strategy.ts: wrapA -> runCore",
+        "src/strategy.ts: wrapB -> runCore",
+      ]);
+      expect(summary.deterministicSignals.some((s) => s.includes("lodash"))).toBe(true);
+      expect(summary.deterministicSignals.some((s) => s.includes("RunnerFactory"))).toBe(true);
+      expect(summary.deterministicSignals.some((s) => s.includes("pass-through wrappers"))).toBe(
+        true,
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces 3-zone Jev decisions, tags, traces, and non-blocking offline fallback_warn", async () => {
+    expect(
+      decideProportionalityFromJev({
+        proportionality_choice: {
+          choice: "proportional",
+          probabilities: {
+            proportional: 0.92,
+            borderline_abstraction: 0.05,
+            over_engineered: 0.03,
+          },
+        },
+        speculative_abstraction_noul: { noul: 0.05 },
+        unnecessary_dependency_noul: { noul: 0.01 },
+        test_over_engineering_noul: { noul: 0.02 },
+      }).verdict,
+    ).toBe("allow");
+
+    const warnDec = decideProportionalityFromJev({
+      proportionality_choice: {
+        choice: "borderline_abstraction",
+        probabilities: { proportional: 0.15, borderline_abstraction: 0.65, over_engineered: 0.2 },
+      },
+      speculative_abstraction_noul: { noul: 0.62 },
+      unnecessary_dependency_noul: { noul: 0.04 },
+      test_over_engineering_noul: { noul: 0.05 },
+    });
+    expect(warnDec.verdict).toBe("warn");
+    expect(warnDec.tags).toEqual(["speculative_abstraction (0.62)"]);
+
+    const blockDec = decideProportionalityFromJev({
+      proportionality_choice: {
+        choice: "over_engineered",
+        probabilities: { proportional: 0.01, borderline_abstraction: 0.06, over_engineered: 0.93 },
+      },
+      speculative_abstraction_noul: { noul: 0.91 },
+      unnecessary_dependency_noul: { noul: 0.88 },
+      test_over_engineering_noul: { noul: 0.1 },
+    });
+    expect(blockDec.verdict).toBe("block");
+    expect(blockDec.tags).toEqual([
+      "speculative_abstraction (0.91)",
+      "unnecessary_dependency (0.88)",
+    ]);
+
+    const sampleDiff = `diff --git a/harness/scripts/demo.mjs b/harness/scripts/demo.mjs
+--- /dev/null
++++ b/harness/scripts/demo.mjs
+@@ -0,0 +1,2 @@
++export class DemoAdapterFactory {}
++export function wrap(x) { return inner(x); }`;
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-prop-guard-"));
+    try {
+      const res = await checkProportionalityWithJev({
+        claimedTier: "routine",
+        diff: sampleDiff,
+        traceDir: tmp,
+        client: {
+          systemOne: async (req: {
+            state: {
+              proportionality?: { repo?: string[] | null; target?: string[] | null };
+              structural_summary: { lowConsumerAbstractions: unknown[] };
+            };
+          }) => {
+            expect(req.state.proportionality?.repo?.length).toBeGreaterThan(0);
+            expect(req.state.proportionality?.target?.length).toBeGreaterThan(0);
+            expect(req.state.structural_summary.lowConsumerAbstractions.length).toBeGreaterThan(0);
+            return {
+              model: "jev-mock",
+              usage: { input_tokens: 300, output_tokens: 20 },
+              answers: {
+                proportionality_choice: {
+                  choice: "over_engineered",
+                  probabilities: {
+                    proportional: 0.01,
+                    borderline_abstraction: 0.05,
+                    over_engineered: 0.94,
+                  },
+                },
+                speculative_abstraction_noul: { noul: 0.93 },
+                unnecessary_dependency_noul: { noul: 0.02 },
+                test_over_engineering_noul: { noul: 0.01 },
+              },
+            };
+          },
+        },
+      });
+      expect(res.verdict).toBe("block");
+      expect(res.inferredTargets).toContain("harness-runtime");
+      expect(fs.readdirSync(tmp).some((f) => f.endsWith("-proportionality-guard.jsonl"))).toBe(
+        true,
+      );
+
+      const offline = await checkProportionalityWithJev({
+        claimedTier: "routine",
+        diff: sampleDiff,
+        traceDir: null,
+        client: {
+          systemOne: async () => {
+            throw new Error("offline");
+          },
+        },
+      });
+      expect(offline.verdict).toBe("fallback_warn");
+      expect(offline.deterministicSignals.length).toBeGreaterThan(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

@@ -10,6 +10,7 @@ status: draft
 
 ## Branching & Sequencing Strategy
 
+<!-- Keep slicing, wave ceremony, and verification commands aligned with repo & plan proportionality_notes and loop.yaml target tiers -->
 - **Branch mode:** `trunk` *(or `epic` with concrete justification)*
 - **Machine-readable manifest:** `./work-items.json`
 

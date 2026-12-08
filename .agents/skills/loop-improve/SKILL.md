@@ -10,9 +10,10 @@ description: Runs the Improve phase of the Loop Studio SDLC harness (retrospecti
 
 ## 1. Grill (Optional)
 
+- Assemble context pack: `node harness/scripts/context-pack.mjs --phase improve [--target <harness-target>]` (review its `proportionality` notes for `repo`, `phase`, and optional `target`).
 - Review recent loop receipts, `drop`/`defer` triage logs, or friction reports (compose **`retro`** skill when helpful).
 - Before changing any four-tool adapter, hook, or skill rule, run `researcher` (`/research`) against primary vendor docs to confirm best practices are current.
-- Pick the lowest effective rung on the promotion ladder (prefer a 10-line deterministic Tier 0 lint or guard over adding verbose prose to `AGENTS.md`, and prune obsolete rules).
+- Pick the lowest effective rung on the promotion ladder respecting the active `proportionality_notes` (prefer a 10-line deterministic Tier 0 lint or guard over adding verbose prose to `AGENTS.md`, and prune obsolete rules).
 
 ## 2. Write (Required)
 

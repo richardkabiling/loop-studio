@@ -35,3 +35,5 @@ guardrails:
 self_filters:
   - name: Spec-and-Defect Test
     drop_if: The finding is a stylistic preference or speculative refactor rather than a concrete bug, safety hazard, sync drift, or spec mismatch.
+  - name: Target Proportionality Test
+    drop_if: The finding demands enterprise, SaaS, or framework machinery disproportionate to the active proportionality notes (repo and target).

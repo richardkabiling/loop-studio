@@ -1,7 +1,9 @@
 id: docs-public
 name: Public Documentation (README, Getting Started, User Guide, Reference)
 description: Public user-facing documentation surface (README.md, docs/getting-started.md, docs/user-guide.md, docs/reference.md) with clear per-doc-type boundaries from front door to exhaustive specification.
-proportionality_note: Public documentation for a local developer tool. Prioritize cold-reader clarity, exact parity with live CLI commands/schema/four-tool matrix, and crisp separation between README, quickstart, guide, and reference—reject bloated doc portals or redundant prose.
+proportionality_notes:
+  - "Public documentation for a local developer tool."
+  - "Prioritize cold-reader clarity, exact parity with live CLI commands/schema/four-tool matrix, and crisp separation between README, quickstart, guide, and reference—reject bloated doc portals or redundant prose."
 lenses:
   - doc-audience-clarity
   - doc-truth-source-sync

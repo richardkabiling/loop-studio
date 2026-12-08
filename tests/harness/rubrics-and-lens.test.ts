@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
+import { buildContextPack } from "../../harness/scripts/context-pack.mjs";
 import {
   assembleJudgePrompt,
   assembleReviewPrompts,
@@ -11,12 +13,27 @@ import {
   parseAnchorSpec,
   writeReviewPromptsToDir,
 } from "../../harness/scripts/lens-assemble.mjs";
+import { readYaml } from "../../harness/scripts/lib.mjs";
 import { lintRubrics } from "../../harness/scripts/lint-rubrics.mjs";
 
 describe("harness-rubrics & lens-assemble", () => {
   it("passes schema and referential integrity checks across all lenses/ files", () => {
     const res = lintRubrics();
     expect(res.errors).toEqual([]);
+
+    const ajv = new Ajv2020({ allErrors: true, strict: false });
+    const validate = ajv.compile(readYaml("lenses/lens-review.schema.yaml"));
+    const baseTarget = {
+      id: "demo",
+      name: "Demo",
+      description: "Demo target",
+      lenses: ["local-safety-isolation"],
+    };
+    expect(validate({ ...baseTarget, proportionality_notes: ["Keep it small."] })).toBe(true);
+    expect(validate({ ...baseTarget, proportionality_notes: null })).toBe(true);
+    expect(validate({ ...baseTarget, proportionality_notes: "Bare string not allowed" })).toBe(
+      false,
+    );
   });
 
   it("assembles deduplicated per-lens prompts with anchors, turn budgets, sibling exclusion, and file output", () => {
@@ -106,6 +123,10 @@ describe("harness-rubrics & lens-assemble", () => {
     });
 
     expect(prompt).toContain("stay within 6 total turns and at most 2 exploration turns");
+    expect(prompt).toContain("- Repo proportionality:");
+    expect(prompt).toContain("- Phase proportionality:");
+    expect(prompt).toContain("## Phase contract");
+    expect(prompt).toContain("Proportionality Test");
     expect(prompt).toContain("## Anchors & reference files");
     expect(prompt).toContain("`loop.yaml#targets` — valid target catalog");
     expect(prompt).toContain("### `validity`");
@@ -261,5 +282,32 @@ describe("harness-rubrics & lens-assemble", () => {
     );
     expect(minorAt4.needsNextRound).toBe(false);
     expect(minorAt4.requiresHumanApproval).toBe(false);
+  });
+
+  it("propagates repo, phase, and target proportionality_notes across context-pack and build prompts", () => {
+    const intentPack = buildContextPack({ phase: "intent" });
+    expect(intentPack.proportionality.repo?.length).toBeGreaterThan(0);
+    expect(intentPack.proportionality.phase?.length).toBeGreaterThan(0);
+    expect(intentPack.proportionality.target).toBeNull();
+    expect(
+      intentPack.files.some((f: { path: string }) => f.path === "lenses/intent/phase-intent.yaml"),
+    ).toBe(true);
+
+    const buildPack = buildContextPack({ phase: "build", target: "harness-runtime" });
+    expect(buildPack.proportionality.repo?.length).toBeGreaterThan(0);
+    expect(buildPack.proportionality.phase).toBeNull();
+    expect(buildPack.proportionality.target?.length).toBeGreaterThan(0);
+
+    const buildPrompts = assembleReviewPrompts({
+      phaseId: "build",
+      targetId: "harness-runtime",
+      artifactPath: "/tmp/wi.patch",
+    });
+    const correctnessPrompt = buildPrompts.find((p) => p.lensId === "spec-behavioral-correctness");
+    expect(correctnessPrompt?.prompt).toContain("- Repo proportionality:");
+    expect(correctnessPrompt?.prompt).toContain("- Target proportionality:");
+    expect(correctnessPrompt?.prompt).not.toContain("- Phase proportionality:");
+    expect(correctnessPrompt?.prompt).toContain("Target Proportionality Test");
+    expect(correctnessPrompt?.prompt).toContain("Proportionality & restraint");
   });
 });

@@ -5,7 +5,7 @@ mandate:
   - dimension: Intent traceability
     focus: Every stated intent goal and acceptance criterion for the deliverable is satisfied without silent omissions.
   - dimension: Proportionality
-    focus: Solution is right-sized for a local repo tool and avoids custom frameworks, remote infra, or speculative extensibility.
+    focus: Solution and verification strategy (Tier 0–3 in loop.yaml) are right-sized for the repo and target proportionality notes—avoiding custom frameworks, remote infra, speculative extensibility, or misplaced/excessive test tiers.
   - dimension: Scope and token discipline
     focus: No unrequested capabilities, redundant doc/schema duplication, or unbounded context-window and curation drag.
 calibration:
@@ -13,3 +13,5 @@ calibration:
     drop: Parse CLI flags with node:util parseArgs instead of a custom switch statement.
   - keep: Knowledge design permits unbounded multi-page essays per topic with no size cap or curation budget.
     drop: Add a vector database for semantic search over 20 markdown entries.
+  - keep: Verification strategy proposes Tier 2 Playwright browser tests for pure schema validation logic already covered by Tier 0/1 checks.
+    drop: Keep static markdown link checks in Tier 0 instead of writing Vitest unit tests for every doc file.

@@ -10,14 +10,14 @@ description: Runs the Intent phase of the Loop Studio SDLC harness (grill proble
 
 ## 1. Grill (Required)
 
-- Assemble minimal context: `node harness/scripts/context-pack.mjs --phase intent --epic <slug>`.
-- Use the **`grilling`** skill to interview the user on the problem, actors, requirements, non-goals, policy invariants, and EARS acceptance criteria (`AC-001`, `AC-002`, ...).
+- Assemble minimal context: `node harness/scripts/context-pack.mjs --phase intent --epic <slug>` (review its `proportionality` notes for `repo` + `phase`).
+- Use the **`grilling`** skill to interview the user on the problem, actors, requirements, non-goals, policy invariants, and EARS acceptance criteria (`AC-001`, `AC-002`, ...), actively pushing back on enterprise/SaaS scope disproportionate to the active `proportionality_notes`.
 - Dispatch `researcher` (or `/research`) for any factual unknowns; never ask the user facts you can verify from the repo or primary sources.
 - Stay strictly above the Intent floor: do not prescribe architecture, schemas, UI widgets, or task breakdowns.
 
 ## 2. Write (Required)
 
-- Write `docs/sdlc/<epic-id>-<slug>/intent.md` using `harness/templates/intent.md`, listing affected targets from `loop.yaml` and unique `AC-###` IDs.
+- Write `docs/sdlc/<epic-id>-<slug>/intent.md` using `harness/templates/intent.md`, listing affected targets from `loop.yaml` and unique `AC-###` IDs while keeping scope strictly aligned to the active `proportionality_notes`.
 - Create or update the GitHub Parent Epic Issue (`type:epic`, `tier:standard`) via `gh issue create` (when `gh` is configured) linking `intent.md`.
 
 ## 3. Local Gate (Required)

@@ -31,7 +31,7 @@ status: draft
 
 ## Non-Goals & Scope Boundaries
 
-- <!-- Explicitly out of scope for this epic -->
+- <!-- Explicitly out of scope for this epic; keep scope aligned with repo & intent proportionality_notes -->
 
 ## Open Assumptions & Dependencies
 

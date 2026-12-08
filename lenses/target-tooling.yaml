@@ -1,7 +1,9 @@
 id: tooling
 name: Generated Harness Runtime Tooling
 description: Portable runtime utilities (packages/tooling/) shipped with or invoked by user harnesses built by Loop Studio, covering local-first telemetry/metrics emission, transcript redaction, loop receipts, findings deduplication, and reusable guard/tier helpers.
-proportionality_note: Local-first runtime toolkit for generated developer harnesses (zero silent network exfiltration). Prioritize secret/PII redaction, deterministic behavior, small footprint, and four-tool portability over hosted observability platforms.
+proportionality_notes:
+  - "Local-first runtime toolkit for generated developer harnesses (zero silent network exfiltration)."
+  - "Prioritize secret/PII redaction, deterministic behavior, small footprint, and four-tool portability over hosted observability platforms."
 lenses:
   - local-safety-isolation
   - schema-contract-wiring

@@ -1,7 +1,9 @@
 id: schema
 name: Loop File Schema
 description: Canonical persisted loop file schema, validation rules, TypeScript types, defaults, versioning, and example loops in schema/.
-proportionality_note: Persisted contract between discover (writer) and generate (reader) stored in users' repositories. Prioritize clarity, composability, strict validation, and backwards compatibility over clever meta-abstractions.
+proportionality_notes:
+  - "Persisted contract between discover (writer) and generate (reader) stored in users' repositories."
+  - "Prioritize clarity, composability, strict validation, and backwards compatibility over clever meta-abstractions."
 lenses:
   - schema-composability-expressiveness
   - schema-contract-validation

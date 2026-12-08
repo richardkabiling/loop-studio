@@ -25,7 +25,7 @@ function buildV1State({ phase, target = null, artifactText, finding }) {
           target: {
             name: target.name,
             description: target.description,
-            proportionality_note: target.proportionality_note,
+            proportionality_notes: target.proportionality_notes,
           },
         }
       : {}),
@@ -100,11 +100,11 @@ function buildSplitQuestions({ hasTarget }) {
     return {
       ...q,
       disproportionate_scope: noul(
-        "Does `finding` demand enterprise, SaaS, or heavy machinery disproportionate to `target.proportionality_note`?",
+        "Does `finding` demand enterprise, SaaS, or heavy machinery disproportionate to `target.proportionality_notes`?",
         {
-          true: "`finding` asks for heavyweight machinery or ceremony that `target.proportionality_note` rejects.",
+          true: "`finding` asks for heavyweight machinery or ceremony that `target.proportionality_notes` rejects.",
           false:
-            "`finding` stays proportionate to the local developer tool scope in `target.proportionality_note`.",
+            "`finding` stays proportionate to the local developer tool scope in `target.proportionality_notes`.",
         },
       ),
     };

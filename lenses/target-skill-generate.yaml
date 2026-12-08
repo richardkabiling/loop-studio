@@ -1,7 +1,9 @@
 id: skill-generate
 name: Generate Skill (Loop Writer & Upgrader)
 description: Loop writer and upgrader skill (skills/generate/) previewing diffs, gating writes on approval, and upgrading loops safely.
-proportionality_note: "Meta-level local skill that writes generated loop files into a user's real git repository and later upgrades them. Highest user-data-safety bar among local skills: never lose or silently overwrite user work, always show a clear plan/diff for approval, and stay idempotent across upgrades."
+proportionality_notes:
+  - "Meta-level local skill that writes generated loop files into a user's real git repository and later upgrades them."
+  - "Highest user-data-safety bar among local skills: never lose or silently overwrite user work, always show a clear plan/diff for approval, and stay idempotent across upgrades."
 lenses:
   - approval-diff-flow
   - overwrite-data-loss-safety

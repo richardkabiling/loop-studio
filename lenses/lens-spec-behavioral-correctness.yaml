@@ -8,6 +8,10 @@ mandate:
     focus: State transitions, routing branches, interview flows, and optional-module rendering handle normal and edge inputs accurately.
   - dimension: Validation and failure reporting integrity
     focus: Invalid inputs, missing prerequisites, and runtime errors fail clearly instead of succeeding silently or reporting false greens.
+  - dimension: Proportionality & restraint
+    focus: Implementation and tests avoid unrequested abstractions, wrapper layers, new dependencies, wrong-tier/excessive tests, or framework/mock machinery beyond the work item and active proportionality notes.
 calibration:
   - keep: Template omits the closing fence when optional `evals` module is disabled, breaking rendered markdown.
     drop: Extract this 8-line conditional into a separate helper function for readability.
+  - keep: Adds a generic strategy registry and a new npm package to handle two static branches not generalized in the work item.
+    drop: Extracts a 10-line local helper shared by two call sites in the same module.

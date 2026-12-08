@@ -4,6 +4,10 @@ harness:
   repo: richardkabiling/loop-studio
   posture: local-developer-tooling
   approval_model: solo-maintainer
+  proportionality_notes:
+    - "Solo-maintained local developer tooling (Node 24 / TypeScript ESM); avoid SaaS, multi-tenant, remote DB/queue, or enterprise framework machinery."
+    - "Prefer small, direct modules, Node stdlib, and low dependency counts over speculative abstractions, wrapper layers, or plugin frameworks."
+    - "Keep tests proportional to risk and assigned to the right tier (Tier 0 linters/types, Tier 1 fast unit/contract tests, Tier 2/3 heavier checks) without custom mock frameworks or redundant bloat."
   runtime:
     node: ">=24.0.0"
     language: typescript-esm
@@ -144,11 +148,21 @@ system1_guards:
     fallback_on_missing_key_or_error: warn
   test_guard:
     script: harness/scripts/jev-test-guard.mjs
-    formulation: guardChoice # 3-option contrastive Choice (safe / spec_aligned / weakened)
+    formulation: guardChoice + testProportionalityChoice # 3-option test-weakening Choice + 3-option test-proportionality/tier Choice
     allow_max_prob: 0.35
     block_min_prob: 0.88
+    proportionality_allow_max_prob: 0.35
+    proportionality_block_min_prob: 0.85
     max_state_chars: 64000
     fallback_on_missing_key_or_error: regex_plus_warn
+  proportionality_guard:
+    script: harness/scripts/jev-proportionality-guard.mjs
+    formulation: proportionalityChoice + proportionalityNouls # 3-option Choice + TS AST/graph structural summary & diagnostic tags
+    allow_max_prob: 0.35
+    block_min_prob: 0.85
+    tag_min_prob: 0.5
+    max_state_chars: 64000
+    fallback_on_missing_key_or_error: structural_warn
 
 phases:
   intent:

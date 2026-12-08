@@ -56,7 +56,8 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 | `node harness/scripts/lens-assemble.mjs --help` | Assemble context-less reviewer/judge prompts (with `--anchor` & `--out`) & evaluate `triage.yaml` |
 | `node harness/scripts/jev-triage.mjs --help` | Primary TypeSafe AI / Jev System-1 dedupe (`--dedupe`) & direct-argmax triage (`primary` default; System-2 hard fallback only; `shadow`/`system2-only`) |
 | `node harness/scripts/jev-tier-check.mjs --help` | System-1 change-tier diff guard (deterministic `path_floors` + Jev `tierChoice` for `routine`/`expedited` PRs) |
-| `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening guard (`guardChoice` 3-zone gate + offline regex fallback for `*.test.*` diffs) |
+| `node harness/scripts/jev-proportionality-guard.mjs --help` | System-1 proportionality diff guard (TS AST/import/call-graph + `package.json` deps + Jev 3-zone gate for `routine`/`expedited` diffs) |
+| `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening & test-proportionality guard (`guardChoice` + `testProportionalityChoice` 3-zone gate + offline fallback for `*.test.*` diffs) |
 | `node harness/scripts/context-pack.mjs --help` | Build minimal token-budgeted context pack for a phase/Work Item |
 
 ## Hard Safety Boundaries
