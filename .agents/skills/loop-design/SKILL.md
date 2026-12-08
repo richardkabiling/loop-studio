@@ -1,0 +1,39 @@
+---
+name: loop-design
+description: Runs the Design phase per affected target in the Loop Studio SDLC harness (research, grill, optional prototype, write design/<target>.md and ADRs, run local gate with target lenses and triage judge, and optionally open a spec PR).
+---
+
+# Phase 2: Design (Per Target)
+
+**Recommended session tier:** `reasoning`.
+**Step profile:** `grill` (required) → `write` (required) → `local gate` (required) → `distributed gate` (optional via `Approve with PR`).
+
+Run once per affected target listed in `intent.md` (independent targets can run in parallel).
+
+## 1. Grill (Required)
+
+- Assemble target context pack: `node harness/scripts/context-pack.mjs --phase design --epic <slug> --target <target-id>`.
+- Run `researcher` (`/research`) against primary sources for unfamiliar APIs/tools, and `/prototype` in a throwaway scratch space if a high-risk UI or state-model seam needs validation.
+- Use **`grilling`** (and `codebase-design` for deep module seams) until all conceptual interfaces, contracts, boundaries, and failure modes for `<target-id>` are settled.
+- Respect proportionality (`lenses/target-<target-id>.yaml` `proportionality_note`) and stay above code-level implementation details.
+
+## 2. Write (Required)
+
+- Write `docs/sdlc/<epic-id>-<slug>/design/<target-id>.md` using `harness/templates/design.md`, explicitly mapping every relevant `AC-###` ID from `intent.md`.
+- Record an ADR under `docs/sdlc/<epic-id>-<slug>/adr/` for any hard-to-reverse decision.
+
+## 3. Local Gate (Required)
+
+1. **Deterministic checks first:** Run `npm run lint:artifacts`, `npm run lint:docs-truth`, and `npm run lint:secrets` (cap retries per `loop.yaml` `gates.defaults`: 3 attempts / 2 consecutive identical repeats).
+2. **Context-less lens review (`gates.local.lens_review`: default 3 rounds, max 7 extended):**
+   - Assemble prompts: `node harness/scripts/lens-assemble.mjs review --phase design --target <target-id> --artifact docs/sdlc/<epic-id>-<slug>/design/<target-id>.md --supporting docs/sdlc/<epic-id>-<slug>/intent.md --round 1`.
+   - Launch parallel read-only `lens-reviewer` subagents (`intent-fit-proportionality` + target lenses) with zero parent history and save collected findings to `<gate-dir>/findings.json`.
+   - Run primary Jev dedupe & triage as its own command (needs network for `https://api.typesafe.ai`; falls back safely to System-2 if offline/missing key): `node harness/scripts/jev-triage.mjs --dedupe --phase design --target <target-id> --artifact docs/sdlc/<epic-id>-<slug>/design/<target-id>.md --supporting docs/sdlc/<epic-id>-<slug>/intent.md --findings <gate-dir>/findings.json --out <gate-dir>`.
+   - Only if `<gate-dir>/escalated-findings.json` is non-empty, run `lens-assemble.mjs judge` + context-less `triage-judge`, then merge via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json]`.
+   - Exit early on clean rounds. Resolve `fix`/`verify`, stop for human input on `escalate`, and run the next round (`--full` after `critical`/`escalate`; `--diff` otherwise). Rounds `4–7` continue autonomously only when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`; `> 7` requires explicit human approval (`--approve-extended-rounds`).
+3. **Human local approval:** Present the concise loop receipt and ask: **Approve** (commit to `main`) or **Approve with PR**.
+
+## 4. Distributed Gate (Optional)
+
+- Run only if the user chose **Approve with PR**: branch `spec/<epic-id>-design-<target-id>`, open PR via `gh pr create`, wait for CI Tier 0 green (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), and merge.
+- Write `docs/sdlc/<epic-id>-<slug>/handoffs/design-<target-id>.md` before moving to `loop-plan`.

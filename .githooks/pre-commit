@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+set -eu
+
+echo "[pre-commit] Running fast Tier 0 checks..."
+npm run lint:secrets
+npm run lint:rubrics
+npm run harness:check
+npm run lint:biome

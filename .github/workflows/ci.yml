@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, "epic/**"]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tier0:
+    name: Tier 0 — Static, Linters & Sync
+    runs-on: ubuntu-latest
+    outputs:
+      harness: ${{ steps.filter.outputs.harness }}
+      packages: ${{ steps.filter.outputs.packages }}
+      web_server: ${{ steps.filter.outputs.web_server }}
+      evals: ${{ steps.filter.outputs.evals }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run Tier 0 Checks
+        run: npm run check:tier0
+      - name: Detect Changed Target Groups
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            harness:
+              - "lenses/**"
+              - "harness/**"
+              - "loop.yaml"
+              - "AGENTS.md"
+              - "CLAUDE.md"
+              - ".agents/**"
+              - ".claude/**"
+              - ".cursor/**"
+              - ".codex/**"
+              - ".github/**"
+              - "package.json"
+            packages:
+              - "packages/**"
+              - "templates/**"
+              - "skills/**"
+            web_server:
+              - "packages/server/**"
+              - "packages/web/**"
+            evals:
+              - "fixtures/**"
+              - "evals/**"
+
+  tier1:
+    name: Tier 1 — Unit & Contract Tests
+    needs: tier0
+    if: >-
+      github.event_name == 'push' ||
+      needs.tier0.outputs.harness == 'true' ||
+      needs.tier0.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run Tier 1 Suite
+        run: npm run test:tier1
+
+  tier2-evals:
+    name: Tier 2 — Deterministic Fixture Evals
+    needs: tier1
+    if: >-
+      github.event_name == 'push' ||
+      needs.tier0.outputs.evals == 'true' ||
+      needs.tier0.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run Deterministic Evals (if configured)
+        run: npm run test:evals --if-present
+
+  tier2-web-smoke:
+    name: Tier 2 — Server + Web Smoke E2E
+    needs: tier1
+    if: >-
+      github.event_name == 'push' ||
+      needs.tier0.outputs.web_server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Run Web Smoke Tests (if configured)
+        run: npm run test:e2e --if-present

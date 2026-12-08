@@ -1,0 +1,13 @@
+id: overwrite-data-loss-safety
+name: Overwrite & User-Data Safety
+description: Checks existing-file protection, strict pre-approval write guards, dirty-repo handling, and repo-root path containment.
+mandate:
+  - dimension: No silent overwrites
+    focus: Pre-existing user files and hand-edited configs are detected before writing and never overwritten without explicit conflict resolution.
+  - dimension: Strict approval gate enforcement
+    focus: No files are written or modified until the user has reviewed the preview/diff and explicitly approved.
+  - dimension: Repo-root containment and dirty-repo safety
+    focus: Target paths stay strictly inside the user's repository root, dirty git trees are surfaced before writing, and failures avoid corrupt partial writes.
+calibration:
+  - keep: Writes `.cursor/rules/loop.mdc` before waiting for user approval or overwrites an existing `AGENTS.md` without detecting hand edits.
+    drop: Rename an internal write helper function.

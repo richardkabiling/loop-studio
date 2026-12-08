@@ -1,0 +1,13 @@
+id: doc-truth-source-sync
+name: Doc Repo-Truth, Structure & Source Sync
+description: Checks verbatim commands, paths, and links, single-source sync with live repo code, honest four-tool matrices, and doc-type boundary discipline.
+mandate:
+  - dimension: Exact commands, paths, examples, and links
+    focus: Every CLI command, repo path, rule citation, worked YAML snippet, and link matches live repo truth (`schema/`, `templates/`, `packaging/`, `harness/`, `AGENTS.md`).
+  - dimension: Single-source sync and honest four-tool matrices
+    focus: Reference specs stay synced with canonical sources and four-tool matrices truthfully state native vs fallback support across all four tools.
+  - dimension: Scannable lookup architecture and doc boundaries
+    focus: Navigation, reference lookup structure, and strict separation across README, Getting Started, User Guide, Reference, and Contributing prevent duplication and drift.
+calibration:
+  - keep: Getting Started cites `npm run generate` which does not exist in `package.json`, or Reference copies schema defaults manually with no sync check.
+    drop: Use bullet lists instead of a Markdown table for a short overview.

@@ -1,0 +1,13 @@
+id: handoff-resume-lifecycle
+name: Orchestration, Localhost Boundary & Resume Lifecycle
+description: Checks thin-router boundaries, localhost-only binding, clean server lifecycle and teardown, and deterministic pause, reload, and resume integrity.
+mandate:
+  - dimension: Thin router and stage handoffs
+    focus: Entrypoint and orchestration layers stay lean and pass explicit, schema-valid artifacts between explore, discover, web UI, and generate.
+  - dimension: Localhost boundary and clean server lifecycle
+    focus: Local servers bind strictly to `127.0.0.1`/`localhost`, handle port conflicts cleanly, and shut down without orphan processes.
+  - dimension: Deterministic reload, resume, and re-entry
+    focus: Existing loops, partial drafts, and browser reloads restore progress accurately without losing answers or misrouting.
+calibration:
+  - keep: Binds the local interview server to `0.0.0.0` or never defines how the server shuts down and hands off when the user completes or closes the tab.
+    drop: Add multi-user cloud authentication to the localhost interview server.

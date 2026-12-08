@@ -1,0 +1,13 @@
+id: read-only-handoff-budget
+name: Read-Only Safety, Token Budget & Handoff Contract
+description: Checks strict non-mutation of user repos, secret and ignore hygiene, bounded token cost, and discover handoff contract parity.
+mandate:
+  - dimension: Read-only and secret hygiene
+    focus: Discovery never mutates user source files and skips `.env`, credentials, and private keys.
+  - dimension: Bounded inspection and cheap kb/ lookup
+    focus: Large repos obey ignore rules and sampling caps, and kb/ consultation fetches targeted entries instead of bulk-loading.
+  - dimension: Discover handoff parity
+    focus: Emitted facts, citations, and unknowns match the exact contract expected by discover.
+calibration:
+  - keep: Walks `node_modules/` and `.env` without ignore rules, or emits `detectedCommands` while discover expects `repoFacts.commands`.
+    drop: Sort keys alphabetically inside the handoff YAML.

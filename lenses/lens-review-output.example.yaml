@@ -1,0 +1,17 @@
+# A finding as saved after triage. Reviewers and the judge reply in JSON.
+lens: intent-fit-proportionality
+findings:
+  - location: "Section 3 - Extensibility Architecture"
+    issue: "Design introduces a dynamic plugin loader for two static checks not generalized in the Intent."
+    evidence: "\"Checks are discovered from a plugins folder at startup.\" The Intent names two checks."
+    impact: "Adds harness abstraction and onboarding overhead disproportionate to internal tooling."
+    resolution_criteria: "Confirm whether dynamic extensibility is an actual intent requirement or simplify to a fixed set of checks."
+    # Populated by the post-review triage judge using lenses/triage.yaml and lenses/axis-*.yaml
+    triage:
+      axes:
+        validity: valid
+        severity: standard
+        deferrability: block
+        resolution: escalate_upstream
+      disposition: escalate
+      reason: "The Intent names two fixed checks, so the maintainer must confirm whether more are planned."

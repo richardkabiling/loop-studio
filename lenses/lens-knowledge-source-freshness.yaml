@@ -1,0 +1,13 @@
+id: knowledge-source-freshness
+name: Knowledge Primary-Source Accuracy & Freshness
+description: Checks primary-source citations, claim fidelity against cited sources, checked-date freshness, and fact-vs-opinion separation.
+mandate:
+  - dimension: Primary-source citations and fidelity
+    focus: Every factual claim about AI tools or formats cites authoritative primary documentation and reflects it accurately without extrapolation.
+  - dimension: Freshness and decay visibility
+    focus: Entries carry accurate checked dates and staleness signals so fast-changing tool behavior does not silently rot.
+  - dimension: Fact vs opinion separation
+    focus: Verified tool behavior is clearly separated from Loop Studio opinions or recommendations.
+calibration:
+  - keep: Claims Cursor supports Claude `PreToolUse` hooks natively contrary to cited docs, or omits a checked date on tool capability limits.
+    drop: Add a secondary blog post alongside the official documentation link.

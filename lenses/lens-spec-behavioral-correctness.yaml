@@ -1,0 +1,13 @@
+id: spec-behavioral-correctness
+name: Spec & Behavioral Correctness
+description: Checks work-item and design fidelity, core state, routing, interview, or render logic, and accurate failure reporting.
+mandate:
+  - dimension: Work-item and design fidelity
+    focus: Implemented behavior delivers every stated acceptance criterion and design decision without silent omissions or scope drift.
+  - dimension: State, branch, and render correctness
+    focus: State transitions, routing branches, interview flows, and optional-module rendering handle normal and edge inputs accurately.
+  - dimension: Validation and failure reporting integrity
+    focus: Invalid inputs, missing prerequisites, and runtime errors fail clearly instead of succeeding silently or reporting false greens.
+calibration:
+  - keep: Template omits the closing fence when optional `evals` module is disabled, breaking rendered markdown.
+    drop: Extract this 8-line conditional into a separate helper function for readability.

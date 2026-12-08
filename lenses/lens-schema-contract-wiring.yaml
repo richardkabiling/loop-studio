@@ -1,0 +1,13 @@
+id: schema-contract-wiring
+name: Schema, Template & Knowledge Wiring
+description: Checks fail-fast schema validation, single-source template and selective knowledge wiring, and conflict-free module rendering.
+mandate:
+  - dimension: Complete schema grounding and fail-fast validation
+    focus: Producer and consumer fields match the canonical schema and invalid loop configs fail fast before writing files.
+  - dimension: Single template and selective kb/ wiring
+    focus: Rendered outputs derive from one template source and kb/ entries are queried selectively rather than bulk-loaded.
+  - dimension: Conflict-free module and tool wiring
+    focus: Combining optional modules and target tool selections maps cleanly to generated files without overlapping outputs or stale markers.
+calibration:
+  - keep: Two optional modules both render into the same tool config file with no composition or section-ordering rule.
+    drop: Swap one template engine for another when both produce identical rendered output.

@@ -1,0 +1,17 @@
+id: traceability-coverage
+name: Traceability & Coverage
+description: Checks full coverage of intent criteria, per-deliverable design decisions, and cross-deliverable seams without scope creep.
+mandate:
+  - dimension: Intent and acceptance coverage
+    focus: Every intent goal, scenario, invariant, and acceptance criterion maps to one or more planned work items with no silent drops.
+  - dimension: Per-deliverable design coverage
+    focus: Every settled design decision, interface, and behavior across all deliverable design documents is accounted for by planned work items.
+  - dimension: Cross-deliverable seam coverage
+    focus: Integration glue and shared contracts where separate deliverable designs meet are planned explicitly, and conflicting assumptions between deliverable designs are surfaced rather than papered over.
+  - dimension: Scope fidelity
+    focus: Every epic and work item traces back to intent or a deliverable design; no unrequested features, speculative refactors, or extra scope sneak into the plan.
+calibration:
+  - keep: Intent AC-4 and the web deliverable design require keyboard-only approval in the review modal, but no work item covers keyboard handling.
+    drop: The API deliverable design should use GraphQL instead of REST to reduce client complexity.
+  - keep: Work item W6 adds a telemetry export command not requested in Intent or any deliverable design.
+    drop: W3 and W4 both edit the shared route registry in parallel wave 1.

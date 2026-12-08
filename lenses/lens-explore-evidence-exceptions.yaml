@@ -1,0 +1,13 @@
+id: explore-evidence-exceptions
+name: Explore Evidence Grounding & Exception Coverage
+description: Checks mandatory repo-file citations, explicit unknowns handling, and low-false-positive detection of legacy, generated, polyglot, and AI-tool exceptions.
+mandate:
+  - dimension: Mandatory file citations and explicit unknowns
+    focus: Every discovered stack, command, CI workflow, and convention cites an inspected repo path, and unverified facts are recorded as explicit unknowns.
+  - dimension: Real-world exception and AI-config detection
+    focus: Detects legacy zones, generated directories, polyglot packages, and existing `.claude`/`.cursor`/`.codex`/`.agents`/`AGENTS.md`/`CLAUDE.md` configs.
+  - dimension: Low false-positive rate
+    focus: Heuristics do not misclassify ordinary source folders, tests, or standard config files as custom exceptions.
+calibration:
+  - keep: Records a `testCommand` with no file citation or flags every `build/` folder as generated even when it contains authored CI scripts.
+    drop: Support an obscure legacy build system outside Loop Studio's scope.

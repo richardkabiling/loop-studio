@@ -1,0 +1,42 @@
+{
+  "name": "loop-studio",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "harness:sync": "node harness/sync/sync.mjs",
+    "harness:check": "node harness/sync/sync.mjs --check",
+    "harness:doctor": "node harness/scripts/doctor.mjs",
+    "lens:assemble": "node harness/scripts/lens-assemble.mjs",
+    "lens:jev": "node harness/scripts/jev-triage.mjs",
+    "jev:tier-check": "node harness/scripts/jev-tier-check.mjs",
+    "jev:test-guard": "node harness/scripts/jev-test-guard.mjs",
+    "context:pack": "node harness/scripts/context-pack.mjs",
+    "lint:rubrics": "node harness/scripts/lint-rubrics.mjs",
+    "lint:skills": "node harness/scripts/lint-skills.mjs",
+    "lint:artifacts": "node harness/scripts/lint-artifacts.mjs",
+    "lint:kb": "node harness/scripts/lint-kb.mjs",
+    "lint:docs-truth": "node harness/scripts/lint-docs-truth.mjs",
+    "lint:secrets": "node harness/scripts/lint-secrets.mjs",
+    "lint:biome": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "check:tier0": "node harness/scripts/run-tier0.mjs",
+    "test:tier1": "vitest run",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^24.0.0",
+    "@typesafe-ai/sdk": "^0.7.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1",
+    "yaml": "^2.7.0"
+  }
+}

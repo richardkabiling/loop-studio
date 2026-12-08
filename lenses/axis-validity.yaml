@@ -1,0 +1,10 @@
+id: validity
+purpose: Gate — filters out false positives, upstream re-litigation, speculative what-ifs, linter/style nits, and overkill/out-of-scope demands, and routes downstream phase drift to defer.
+question: Is this a real, evidence-backed, right-sized gap at this phase abstraction level?
+values:
+  - key: valid
+    description: A real, grounded, right-sized gap or defect belonging strictly to this phase.
+  - key: downstream_drift
+    description: A real concern, but it belongs to a later phase (Design, Plan, or Build).
+  - key: drop
+    description: False positive, upstream re-litigation, speculative what-if, linter/style nit, negligible preference, or overkill/out-of-scope for the target proportionality note.

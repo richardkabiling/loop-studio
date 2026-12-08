@@ -1,0 +1,13 @@
+id: schema-composability-expressiveness
+name: Schema Composability & Expressiveness
+description: Checks clean module composition, multi-deliverable and multi-tool expressiveness, and complete example loops.
+mandate:
+  - dimension: Clean module composition
+    focus: Optional modules combine cleanly without hidden ordering assumptions or contradictory overlapping keys.
+  - dimension: Cross-deliverable and multi-tool expressiveness
+    focus: Schema expresses real repo shapes (monorepos, mixed deliverables, per-tool overrides) without forcing workarounds.
+  - dimension: Example completeness
+    focus: Complete end-to-end example loops validate the contract across routine and full-SDLC scenarios.
+calibration:
+  - keep: Allows enabling both `tiers` and `phases` independently, but cannot express a routine tier that skips `design` and `plan`.
+    drop: Reword a non-normative comment inside an example loop file.

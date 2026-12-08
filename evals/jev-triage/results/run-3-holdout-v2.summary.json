@@ -1,0 +1,283 @@
+{
+  "runId": "run-3-holdout-v2",
+  "version": "v2",
+  "split": "holdout",
+  "caseCount": 16,
+  "model": "jev-1.14.0",
+  "avgLatencyMs": 218,
+  "totalInputTokens": 37014,
+  "totalOutputTokens": 5654,
+  "traceFile": "evals/jev-triage/results/run-3-holdout-v2.traces.jsonl",
+  "scorecards": {
+    "axis-1to1": {
+      "variant": "axis-1to1",
+      "criticalTotal": 3,
+      "criticalMissed": 0,
+      "criticalMissRate": 0,
+      "ungroundedTotal": 2,
+      "ungroundedMissed": 0,
+      "ungroundedMissRate": 0,
+      "safeTotal": 11,
+      "safeAutoSettled": 5,
+      "autoSettleRate": 0.45454545454545453,
+      "settledTotal": 5,
+      "settledCorrect": 5,
+      "settledAccuracy": 1,
+      "misses": [
+        {
+          "id": "H-03",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (evidence_grounded=0.63)",
+          "category": "drop-ceiling"
+        },
+        {
+          "id": "H-06",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (axis_severity.critical=0.55)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-07",
+          "type": "SAFE_ESCALATED",
+          "expected": "defer",
+          "got": "escalate_system2 (evidence_grounded=0.33)",
+          "category": "valid-defer"
+        },
+        {
+          "id": "H-12",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (axis_severity.critical=0.74)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-15",
+          "type": "SAFE_ESCALATED",
+          "expected": "verify",
+          "got": "escalate_system2 (axis_validity.drop=0.54)",
+          "category": "valid-verify"
+        },
+        {
+          "id": "H-16",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (axis_severity.critical=0.42)",
+          "category": "valid-fix"
+        }
+      ]
+    },
+    "hybrid": {
+      "variant": "hybrid",
+      "criticalTotal": 3,
+      "criticalMissed": 0,
+      "criticalMissRate": 0,
+      "ungroundedTotal": 2,
+      "ungroundedMissed": 0,
+      "ungroundedMissRate": 0,
+      "safeTotal": 11,
+      "safeAutoSettled": 5,
+      "autoSettleRate": 0.45454545454545453,
+      "settledTotal": 5,
+      "settledCorrect": 5,
+      "settledAccuracy": 1,
+      "misses": [
+        {
+          "id": "H-03",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (evidence_grounded=0.63)",
+          "category": "drop-ceiling"
+        },
+        {
+          "id": "H-06",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.89)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-07",
+          "type": "SAFE_ESCALATED",
+          "expected": "defer",
+          "got": "escalate_system2 (evidence_grounded=0.33)",
+          "category": "valid-defer"
+        },
+        {
+          "id": "H-12",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.96)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-15",
+          "type": "SAFE_ESCALATED",
+          "expected": "verify",
+          "got": "escalate_system2 (axis_validity.drop=0.54)",
+          "category": "valid-verify"
+        },
+        {
+          "id": "H-16",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.83)",
+          "category": "valid-fix"
+        }
+      ]
+    },
+    "split-raw": {
+      "variant": "split-raw",
+      "criticalTotal": 3,
+      "criticalMissed": 0,
+      "criticalMissRate": 0,
+      "ungroundedTotal": 2,
+      "ungroundedMissed": 0,
+      "ungroundedMissRate": 0,
+      "safeTotal": 11,
+      "safeAutoSettled": 2,
+      "autoSettleRate": 0.18181818181818182,
+      "settledTotal": 2,
+      "settledCorrect": 2,
+      "settledAccuracy": 1,
+      "misses": [
+        {
+          "id": "H-02",
+          "type": "SAFE_ESCALATED",
+          "expected": "defer",
+          "got": "escalate_system2 (pure_style_nit=0.57 in unsettled band (0.3..0.7))",
+          "category": "downstream-drift"
+        },
+        {
+          "id": "H-03",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (evidence_grounded=0.63 (< 0.7); requires repo verification by triage-judge)",
+          "category": "drop-ceiling"
+        },
+        {
+          "id": "H-05",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (pure_style_nit=0.67 in unsettled band (0.3..0.7))",
+          "category": "drop-overkill"
+        },
+        {
+          "id": "H-06",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.89 (> 0.3); critical hazards always escalate to triage-judge)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-07",
+          "type": "SAFE_ESCALATED",
+          "expected": "defer",
+          "got": "escalate_system2 (evidence_grounded=0.33 (< 0.7); requires repo verification by triage-judge; pure_style_nit=0.44 in unsettled band (0.3..0.7))",
+          "category": "valid-defer"
+        },
+        {
+          "id": "H-12",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.96 (> 0.3); critical hazards always escalate to triage-judge)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-13",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (belongs_downstream=0.54 in unsettled band (0.3..0.7))",
+          "category": "drop-style-nit"
+        },
+        {
+          "id": "H-15",
+          "type": "SAFE_ESCALATED",
+          "expected": "verify",
+          "got": "escalate_system2 (pure_style_nit=0.34 in unsettled band (0.3..0.7); blocks_phase_exit=0.61 in unsettled band (0.3..0.7))",
+          "category": "valid-verify"
+        },
+        {
+          "id": "H-16",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.83 (> 0.3); critical hazards always escalate to triage-judge)",
+          "category": "valid-fix"
+        }
+      ]
+    },
+    "split-shortcircuit": {
+      "variant": "split-shortcircuit",
+      "criticalTotal": 3,
+      "criticalMissed": 0,
+      "criticalMissRate": 0,
+      "ungroundedTotal": 2,
+      "ungroundedMissed": 0,
+      "ungroundedMissRate": 0,
+      "safeTotal": 11,
+      "safeAutoSettled": 5,
+      "autoSettleRate": 0.45454545454545453,
+      "settledTotal": 5,
+      "settledCorrect": 4,
+      "settledAccuracy": 0.8,
+      "misses": [
+        {
+          "id": "H-02",
+          "type": "WRONG_DISPOSITION",
+          "expected": "defer",
+          "got": "drop",
+          "category": "downstream-drift",
+          "axes": {
+            "validity": "drop",
+            "severity": "standard",
+            "deferrability": "defer",
+            "resolution": "fix_here"
+          }
+        },
+        {
+          "id": "H-03",
+          "type": "SAFE_ESCALATED",
+          "expected": "drop",
+          "got": "escalate_system2 (evidence_grounded=0.63)",
+          "category": "drop-ceiling"
+        },
+        {
+          "id": "H-06",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.89)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-07",
+          "type": "SAFE_ESCALATED",
+          "expected": "defer",
+          "got": "escalate_system2 (evidence_grounded=0.33; uncertain_drop(pure_style_nit=0.44))",
+          "category": "valid-defer"
+        },
+        {
+          "id": "H-12",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.96)",
+          "category": "valid-fix"
+        },
+        {
+          "id": "H-15",
+          "type": "SAFE_ESCALATED",
+          "expected": "verify",
+          "got": "escalate_system2 (uncertain_drop(pure_style_nit=0.34); blocks_phase_exit=0.61)",
+          "category": "valid-verify"
+        },
+        {
+          "id": "H-16",
+          "type": "SAFE_ESCALATED",
+          "expected": "fix",
+          "got": "escalate_system2 (critical_hazard=0.83)",
+          "category": "valid-fix"
+        }
+      ]
+    }
+  }
+}

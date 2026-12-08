@@ -1,0 +1,22 @@
+id: intent
+name: Intent
+artifact_under_review: Intent document (problem brief, PRD, or RFC motivation)
+core_question: Are we solving the right problem with clear, unambiguous domain outcomes?
+vocabulary_style: Domain, actor, policy, and outcome terms only.
+max_findings: 5
+lenses:
+  - problem-value
+  - scenarios-outcomes
+  - policy-invariants
+  - scope-assumptions
+guardrails:
+  ceiling:
+    - Company strategy, portfolio prioritization, and budget approval are settled.
+  floor:
+    - Architecture, APIs, schemas, data models, UI controls, and technical implementation mechanisms.
+    - Delivery sequencing, task breakdowns, and QA test-case matrices or assertions.
+self_filters:
+  - name: Abstraction Check
+    drop_if: The finding belongs to executive strategy above or technical design/QA below rather than the Intent phase.
+  - name: Decision Check
+    drop_if: The artifact owner does not need to decide this before Design begins, and an engineer or QA can derive it naturally downstream.

@@ -1,0 +1,7 @@
+id: harness-rubrics
+name: Harness Review Rubrics & Schema
+description: Pure declarative review and triage rubrics (lenses/) containing phase contracts, target definitions, lenses, triage axes, routing rules, and lens-review.schema.yaml—with zero prompt templates or executable code.
+proportionality_note: Internal review policy data for Loop Studio's own development loop. Prioritize schema validity, referential integrity, sharp lateral exclusion between sibling lenses, and concise token discipline.
+lenses:
+  - schema-contract-validation
+  - generated-clarity-token-discipline

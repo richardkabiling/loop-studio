@@ -1,0 +1,17 @@
+id: slicing-agent-readiness
+name: Slicing & Agent Readiness
+description: Checks vertical slicing, single-PR sizing, deliverable alignment, and self-contained execution briefs for AI builders.
+mandate:
+  - dimension: Vertical slicing and cohesion
+    focus: Work items represent cohesive vertical slices (or explicitly justified thin shared foundations) rather than fragmented horizontal layers that deliver no usable increment.
+  - dimension: PR size and context-window bounds
+    focus: Each work item is small enough to execute in one bounded AI-builder session and ship as one reviewable PR, without bundling unrelated capabilities or excessive task counts.
+  - dimension: Deliverable alignment
+    focus: Each work item stays cleanly aligned to its target deliverable so deliverable-specific build rules and review lenses apply unambiguously, rather than sprawling across multiple deliverables.
+  - dimension: Self-contained execution brief
+    focus: Tasks, paths, and referenced design decisions give a fresh builder clear boundaries without vague catch-all buckets ('wire up', 'polish', 'handle remaining cases') that force guesswork.
+calibration:
+  - keep: W1 combines schema updates, backend persistence, and web UI into one work item spanning three deliverables, making it too large for one PR and ambiguous for deliverable-specific build checks.
+    drop: Keep every work item under 250 lines of code and split helpers into separate utility modules.
+  - keep: W5's tasks read only 'integrate and polish remaining edge cases', leaving a fresh builder without clear boundaries for what belongs in this PR.
+    drop: W5 omits the offline error scenario required by Intent AC-6.

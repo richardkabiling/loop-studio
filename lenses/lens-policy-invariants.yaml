@@ -1,0 +1,15 @@
+id: policy-invariants
+name: Policy & Invariants
+description: Checks non-negotiable domain invariants, rule precedence, authority boundaries, and explicit compliance obligations.
+mandate:
+  - dimension: Non-negotiable invariants
+    focus: Domain rules that must always or never hold true are explicit (irreversibility, integrity/conservation rules, exclusivity, mandatory approval sequence).
+  - dimension: Rule conflicts and precedence
+    focus: Stated business rules do not contradict each other, and precedence is clear when multiple rules apply simultaneously.
+  - dimension: Authority and eligibility
+    focus: It is unambiguous which actors may initiate, approve, override, or reverse domain actions and under what conditions.
+  - dimension: Compliance and accountability gaps
+    focus: Implied regulatory, privacy, auditability, or liability obligations are declared explicitly rather than left implicit.
+calibration:
+  - keep: Intent allows retroactive adjustments, but does not state whether a finalized record can be reversed or who holds override authority.
+    drop: Enforce append-only ledger integrity using PostgreSQL triggers and JWT role claims.

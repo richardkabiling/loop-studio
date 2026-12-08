@@ -1,0 +1,66 @@
+# Loop Studio — Agent Operating Guide
+
+`loop-studio` is a local developer tooling repository (Node 24, TypeScript ESM, `npm` workspaces) designed to work natively across **Antigravity (`agy`)**, **Claude Code**, **Cursor**, and **OpenAI Codex**.
+
+Read [loop.yaml](./loop.yaml) for the complete declarative catalog of targets, phases, change tiers, path floors, model tiers, and caps. Never duplicate that config in prose.
+
+## Core Principles
+
+1. **Proportionality:** Local developer tooling maintained solo initially. Keep code, tests, docs, and process small, fast, and free of SaaS/enterprise bloat.
+2. **Artifact-first SDLC:** Persist phase outputs under `docs/sdlc/<epic-id>-<slug>/` (`intent.md`, `design/<target>.md`, `plan.md`, `work-items.json`, `handoffs/`). Never rely on ephemeral chat history across phases.
+3. **Deterministic before AI:** Always pass Tier 0/1 deterministic checks before spawning AI lens reviewers.
+4. **Canonical-source sync:** Edit canonical files (`loop.yaml`, `AGENTS.md`, `.agents/skills/`, `harness/agents/`, `harness/guards/`, `lenses/`). Never hand-edit generated files under `.agents/hooks.json`, `.claude/`, `.cursor/`, `.codex/`, or `harness/generated/`; run `npm run harness:sync` instead.
+5. **Lean context & cost efficiency:** Use `node harness/scripts/context-pack.mjs` to slice minimum files per phase/Work Item, cap subagent returns at 1,000–2,000 tokens, trim logs to failures, and use `gh` CLI instead of heavy MCP servers.
+
+## SDLC Loop (5 Phases × 4 Uniform Steps)
+
+Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `distributed gate`** (each marked `required`, `optional`, or `empty` in `loop.yaml`).
+
+- **Phase skills (`.agents/skills/`):** `loop` (status/router), `loop-intent`, `loop-design`, `loop-plan`, `loop-build`, `loop-improve`.
+- **Change tiers:**
+  - `routine` / `expedited`: low-risk single-target fixes → direct to `loop-build` (mandatory PR + CI).
+  - `standard`: features, multi-target changes, or path-floor matches (`packages/schema/`, `lenses/`, `harness/guards/`, `.github/workflows/`, `templates/`) → full `intent` → `design` (per target) → `plan` → `build` (per Work Item).
+  - `emergency`: urgent high-risk fix → minimal `loop-build` PR + CI (`tier:emergency`).
+
+## Planning & Branching
+
+- **3 levels:** **Epic** (GitHub Parent Issue, `type:epic`) → **Work Item** (GitHub Child Issue, `type:work-item`, disjoint owned paths) → **Task** (checklist inside the Work Item).
+- **Hybrid branching:**
+  - Default (`branch_mode: trunk`): `wi/<issue-num>-<slug>` off `main` (in isolated `git worktree`s for parallel waves) → squash-merged via mandatory PR.
+  - Opt-in (`branch_mode: epic`): `epic/<epic-num>-<slug>` only when `plan.md` / `work-items.json` explicitly flags coupled changes that cannot keep intermediate `main` green.
+  - Non-build phases (`intent`, `design`, `plan`, `improve` notes): local approval commits directly to `main`, or opens `spec/<epic-id>-<phase>` PR when the user selects **"Approve with PR"**.
+
+## Local Gate & Context-Less Lens Reviews
+
+1. Run deterministic checks (`npm run check:tier0`; plus `npm run test:tier1` on `build`). Retry limits come from `loop.yaml` `gates` (`gates.defaults`: 3 fix attempts / 2 consecutive identical repeats; `gates.distributed.ci`: 2 / 2).
+2. Assemble context-less reviewer prompts with `node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--round N --diff <path> | --full]`.
+3. Spawn read-only `lens-reviewer` subagents in parallel (fresh context, no parent conversation history; in `agy`, load role specs from `harness/generated/agy-subagents.json`).
+4. Run primary System-1 dedupe & triage with `node harness/scripts/jev-triage.mjs --dedupe --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] --findings <file.json> --out <dir>` *(run as its own command with outbound access to `https://api.typesafe.ai`; collapses O(N) paraphrased duplicates before triage, enforces `max_findings_per_lens: 5` by sorting overflow descending by expected severity + `block` probability, and auto-escalates ungrounded, `critical`, uncertain, oversized >64 KB, or offline/error findings to System-2)*.
+5. If `<dir>/escalated-findings.json` is non-empty, run a single context-less `triage-judge` subagent via `lens-assemble.mjs judge`, then merge and verify deterministic dispositions with `node harness/scripts/lens-assemble.mjs route --jev <dir>/jev-result.json [--judgments <sys2.json>]`.
+   - `fix` / `verify`: block local approval and require a next review round.
+   - `escalate`: stop and ask the human, then require a next review round after resolution.
+   - `defer`: record follow-up (non-blocking).
+   - `drop` (including `severity: nit`): log for `loop-improve` calibration.
+   - **Round caps (`gates.local.lens_review`):** exit early on any clean round; Rounds `1–3` run autonomously for `fix`/`verify`/`escalate`; Rounds `4–7` continue autonomously only when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`; **`> 7` requires explicit human approval** (`--approve-extended-rounds`). Follow-up rounds run **full** re-review after `critical`/`escalate` and **diff-only** (`--diff`) otherwise.
+6. Present the concise loop receipt (including Jev/System-2 triage breakdown) and stop for explicit human approval (`Approve`, `Approve with PR`, or `Open PR`).
+
+## Key Commands
+
+| Command | Purpose |
+| :--- | :--- |
+| `npm run harness:doctor` | Preflight check (Node 24, `git`, `gh`, adapter sync, rubrics) |
+| `npm run harness:sync` | Compile canonical definitions to `agy`, Claude Code, Cursor, Codex |
+| `npm run harness:check` | Verify zero drift across 4-tool adapters & `AGENTS.md` < 24 KB |
+| `npm run check:tier0` | Run all Tier 0 checks (Biome, `tsc`, 7 custom linters) |
+| `npm run test:tier1` | Run Tier 1 Vitest unit & contract suite |
+| `node harness/scripts/lens-assemble.mjs --help` | Assemble context-less reviewer/judge prompts & evaluate `triage.yaml` |
+| `node harness/scripts/jev-triage.mjs --help` | Primary TypeSafe AI / Jev System-1 dedupe (`--dedupe`) & triage cascade (`cascade` default, `shadow`/`system2-only`, uses `.env` `TYPESAFE_API_KEY`) |
+| `node harness/scripts/jev-tier-check.mjs --help` | System-1 change-tier diff guard (deterministic `path_floors` + Jev `tierChoice` for `routine`/`expedited` PRs) |
+| `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening guard (`guardChoice` 3-zone gate + offline regex fallback for `*.test.*` diffs) |
+| `node harness/scripts/context-pack.mjs --help` | Build minimal token-budgeted context pack for a phase/Work Item |
+
+## Hard Safety Boundaries
+
+- Never push directly to `main` during `build`, never force-push or run destructive git resets/cleans, and never read/stage `.env*` or private keys.
+- Never weaken existing test assertions to force green builds without an explicit spec change.
+- Agent logins never count as PR approvers; irreversible actions always stop for human approval.

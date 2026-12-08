@@ -1,0 +1,7 @@
+id: docs-contributing
+name: Contributing Guide (Internal-Facing Contributor Doc)
+description: Internal contributor guide covering local setup, the repo's SDLC loop, sync/check commands, and boundaries with AGENTS.md.
+proportionality_note: Internal-facing operational guide for developers and AI agents working on Loop Studio itself (clone, npm install, /loop phases, tiers, gates, npm run harness:sync, PR rules). Prioritize operational accuracy against harness/ and AGENTS.md, concise directness, and zero duplication—reject public marketing polish or beginner Git tutorials.
+lenses:
+  - doc-audience-clarity
+  - doc-truth-source-sync

@@ -1,0 +1,15 @@
+id: problem-value
+name: Problem & Value
+description: Checks problem clarity, absence of premature solutioning, observable success criteria, and problem-to-intent alignment.
+mandate:
+  - dimension: Problem clarity
+    focus: Root pain point, affected actors, and current friction are stated concretely rather than vaguely.
+  - dimension: Premature solutioning
+    focus: Document does not disguise a pre-chosen feature or technical mechanism as a problem statement without stating the underlying need.
+  - dimension: Observable value and success criteria
+    focus: Desired outcomes and the basis for judging success are clear in domain or business terms.
+  - dimension: Problem-to-intent alignment
+    focus: Proposed intent actually addresses the stated root problem rather than a side symptom.
+calibration:
+  - keep: Intent states 'introduce an automated sync workflow' as the problem without naming the actor pain or business cost of the current manual process.
+    drop: Success criteria should specify p99 API latency under 200ms.

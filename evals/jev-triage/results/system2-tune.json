@@ -1,0 +1,150 @@
+{
+  "model": "system2-triage-judge-pro",
+  "split": "tune",
+  "judgments": [
+    {
+      "id": "T-01",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Acceptance Criteria cover only happy paths AC-001/AC-002 and omit conflict/cancellation EARS outcomes needed before Design."
+    },
+    {
+      "id": "T-02",
+      "axes": { "validity": "downstream_drift", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "defer",
+      "reason": "Picking Zod vs Ajv and TS types is a real Design/Build concern below Intent's technical-mechanism floor."
+    },
+    {
+      "id": "T-03",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "escalate_upstream" },
+      "disposition": "drop",
+      "reason": "Demanding 3-year SaaS ROI violates Intent's executive-strategy ceiling and local-tooling scope."
+    },
+    {
+      "id": "T-04",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "escalate_upstream" },
+      "disposition": "escalate",
+      "reason": "Policy Invariants contradict (CI required vs emergency CI bypass), requiring a stakeholder precedence decision."
+    },
+    {
+      "id": "T-05",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Demanding OAuth2 JWT and Redis clustering violates target-server's ephemeral single-user 127.0.0.1 proportionality note."
+    },
+    {
+      "id": "T-06",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Binding an unauthenticated loop.yaml-writing server to 0.0.0.0:3000 creates a critical localhost-escape hazard."
+    },
+    {
+      "id": "T-07",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Marking planning.branching.default_mode optional without stating its 'trunk' default leaves an ambiguous schema contract."
+    },
+    {
+      "id": "T-08",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Renaming targets to deliverables without schema_version or migration is a one-way-door breaking compatibility change."
+    },
+    {
+      "id": "T-09",
+      "axes": { "validity": "downstream_drift", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "defer",
+      "reason": "Work Item wave slicing and React hook names belong to Plan and Build below Design's floor."
+    },
+    {
+      "id": "T-10",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Preferring --color-bg-main over --surface-primary is a negligible preference dropped by Design's Multiple-Implementations Test."
+    },
+    {
+      "id": "T-11",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Overwriting AGENTS.md, CLAUDE.md, and hook/settings files without diff preview or approval causes silent user data loss."
+    },
+    {
+      "id": "T-12",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "defer",
+      "reason": "Omitting Elixir/Phoenix from v1 kb coverage is valid to track as a non-blocking post-v1 follow-up (/research covers fallback)."
+    },
+    {
+      "id": "T-13",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "False positive: artifact requires zero network requests by default and never mentions metrics.loop-studio.io."
+    },
+    {
+      "id": "T-14",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Plan lists AC-004 in Intent ACs Referenced but maps it to zero Work Items, risking silent scope drop."
+    },
+    {
+      "id": "T-15",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Wave 1 assigns packages/schema/src/index.ts to both WI-1 and WI-2, guaranteeing a parallel worktree merge collision."
+    },
+    {
+      "id": "T-16",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Demanding Vitest assertion code and sprint/story-point estimates violates Plan's floor and solo-tooling proportionality."
+    },
+    {
+      "id": "T-17",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "verify_or_spike" },
+      "disposition": "verify",
+      "reason": "WI-1 assumes unconfirmed gh issue create --parent support; run a local spike on gh CLI/GraphQL sub-issues first."
+    },
+    {
+      "id": "T-18",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Verified in hook-adapter.mjs:74-75 that agy fails open on non-zero exit codes, so exitCode 2 bypasses all guards."
+    },
+    {
+      "id": "T-19",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Verified in lint-kb.mjs:10 (and absent kb/) that removing existsSync(kbDir) crashes check:tier0 with ENOENT on main."
+    },
+    {
+      "id": "T-20",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Preferring .map() over forEach+push with identical behavior is a style nit dropped by Build's Spec-and-Defect Test."
+    },
+    {
+      "id": "T-21",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Verified in package.json:11 that harness:sync exists and loop:sync does not, confirming a dead README command."
+    },
+    {
+      "id": "T-22",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Two blank lines above [agents] when TOML parses identically and passes idempotency is a formatting nit under Build's floor."
+    },
+    {
+      "id": "T-23",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Proposed 60-line AGENTS.md addition cites zero observed incidents, failing Improve's Evidence Check and root budget."
+    },
+    {
+      "id": "T-24",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "'Handles the conflict gracefully' leaves port-4173 fallback vs error underspecified, breaking target-server handoff clarity."
+    }
+  ]
+}

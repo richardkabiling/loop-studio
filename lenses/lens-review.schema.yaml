@@ -1,0 +1,244 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "https://example.local/schemas/lens-review.schema.yaml"
+title: "Phase-Locked Lens Review Framework"
+description: "Validates phase (<phase>/phase-<phase>.yaml), shared triage (triage.yaml), target (target-*.yaml), lens (lens-*.yaml), and axis (axis-*.yaml) definitions. Phase files own all phase scoping (guardrails, self_filters); targets, lenses, and triage are phase-agnostic."
+oneOf:
+  - $ref: "#/$defs/phase_contract"
+  - $ref: "#/$defs/target"
+  - $ref: "#/$defs/lens"
+  - $ref: "#/$defs/triage"
+  - $ref: "#/$defs/triage_axis"
+
+$defs:
+  phase_id:
+    type: string
+    enum: [intent, design, plan, build, improve]
+
+  guardrails:
+    type: object
+    additionalProperties: false
+    required: [ceiling, floor]
+    properties:
+      ceiling:
+        type: array
+        items: { type: string }
+      floor:
+        type: array
+        items: { type: string }
+
+  self_filter:
+    type: object
+    additionalProperties: false
+    required: [name, drop_if]
+    properties:
+      name: { type: string }
+      drop_if: { type: string }
+
+  calibration_pair:
+    type: object
+    additionalProperties: false
+    required: [keep, drop]
+    properties:
+      keep: { type: string }
+      drop: { type: string }
+
+  phase_contract:
+    type: object
+    additionalProperties: false
+    required:
+      - id
+      - name
+      - artifact_under_review
+      - core_question
+      - lenses
+      - guardrails
+    properties:
+      schema_version:
+        type: string
+      id:
+        $ref: "#/$defs/phase_id"
+      name:
+        type: string
+      artifact_under_review:
+        type: string
+      core_question:
+        type: string
+      vocabulary_style:
+        type: string
+        description: "Phase-specific vocabulary constraint injected into the reviewer subagent prompt."
+      max_findings:
+        type: integer
+        minimum: 1
+        description: "Maximum findings per reviewer (defaults to 5 in harness/agents/lens-reviewer.md)."
+      lenses:
+        type: array
+        minItems: 1
+        description: "Ordered list of common lens IDs (resolved from lenses/lens-<id>.yaml) always active for this phase. When reviewing a target, target.lenses are appended to phase.lenses."
+        items:
+          type: string
+          minLength: 1
+      targets:
+        type: array
+        minItems: 1
+        description: "Ordered list of phase-agnostic target IDs (resolved from lenses/target-<id>.yaml) available for this phase."
+        items:
+          type: string
+          minLength: 1
+      guardrails:
+        $ref: "#/$defs/guardrails"
+      self_filters:
+        type: array
+        items:
+          $ref: "#/$defs/self_filter"
+      calibration:
+        type: array
+        items:
+          $ref: "#/$defs/calibration_pair"
+
+  target:
+    type: object
+    additionalProperties: false
+    description: "Phase-agnostic deliverable target (lenses/target-<id>.yaml)."
+    required:
+      - id
+      - name
+      - description
+      - proportionality_note
+      - lenses
+    properties:
+      id:
+        type: string
+        minLength: 1
+      name:
+        type: string
+      description:
+        type: string
+        description: "Concise summary of what this deliverable target covers."
+      proportionality_note:
+        type: string
+        description: "Calibrates reviewer rigor for this target (e.g., internal tooling vs user-facing product)."
+      max_findings:
+        type: integer
+        minimum: 1
+      lenses:
+        type: array
+        minItems: 1
+        description: "Ordered list of target-specific lens IDs (resolved from lenses/lens-<id>.yaml) appended to phase.lenses for this target."
+        items:
+          type: string
+          minLength: 1
+
+  lens:
+    type: object
+    additionalProperties: false
+    description: "Phase-agnostic review lens (lenses/lens-<id>.yaml)."
+    required:
+      - id
+      - name
+      - description
+      - mandate
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      description:
+        type: string
+        description: "One-sentence description of this lens's scope. Included in the output contract and auto-injected into sibling prompts for lateral exclusion."
+      mandate:
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required: [dimension, focus]
+          properties:
+            dimension: { type: string }
+            focus: { type: string }
+      calibration:
+        type: array
+        items:
+          $ref: "#/$defs/calibration_pair"
+
+  triage:
+    type: object
+    additionalProperties: false
+    description: "Shared post-review judging rubric (lenses/triage.yaml) referencing axis-*.yaml definitions by ID."
+    required:
+      - axes
+      - dispositions
+      - routing_rules
+    properties:
+      axes:
+        type: array
+        minItems: 1
+        description: "Ordered list of axis IDs resolved from lenses/axis-<id>.yaml."
+        items:
+          type: string
+          minLength: 1
+      dispositions:
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/triage_disposition"
+      routing_rules:
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/triage_routing_rule"
+      default_disposition:
+        type: string
+
+  triage_axis:
+    type: object
+    additionalProperties: false
+    description: "Standalone reusable triage axis definition (lenses/axis-<id>.yaml)."
+    required: [id, question, values]
+    properties:
+      id:
+        type: string
+        minLength: 1
+      purpose:
+        type: string
+      optional:
+        type: boolean
+      question:
+        type: string
+      values:
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/triage_axis_value"
+
+  triage_axis_value:
+    type: object
+    additionalProperties: false
+    required: [key, description]
+    properties:
+      key: { type: string }
+      description: { type: string }
+
+  triage_disposition:
+    type: object
+    additionalProperties: false
+    required: [key, action]
+    properties:
+      key: { type: string }
+      action: { type: string }
+
+  triage_routing_rule:
+    type: object
+    additionalProperties: false
+    required: [when, disposition]
+    properties:
+      when:
+        type: object
+        minProperties: 1
+        description: "Map of axis ID to one or more matching value keys (AND across axes, OR within each list)."
+        additionalProperties:
+          type: array
+          minItems: 1
+          items: { type: string }
+      disposition:
+        type: string
+        description: "Target disposition key declared in triage.dispositions."

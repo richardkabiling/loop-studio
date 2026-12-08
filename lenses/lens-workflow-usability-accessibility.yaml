@@ -1,0 +1,13 @@
+id: workflow-usability-accessibility
+name: Workflow Ergonomics, Usability & Accessibility
+description: Checks command and gate clarity, recovery and error states, keyboard and focus operability, semantic accessibility, and small-screen layout.
+mandate:
+  - dimension: Command, gate, and recovery clarity
+    focus: Every command, screen, and gate message explains what happened, why it paused, and clear recovery steps for empty or error states.
+  - dimension: Keyboard, focus, and semantic accessibility
+    focus: Interactive controls support keyboard operation, visible focus, proper semantic roles/labels, and readable contrast.
+  - dimension: Fresh-session handoff and small-screen fit
+    focus: Workflows hand off cleanly across fresh sessions and local UI layouts stay usable in narrow or split-pane viewports.
+calibration:
+  - keep: Module cards use clickable `<div>` elements with no keyboard handler, or a gate pauses without stating how to approve or resume.
+    drop: Change the button accent color from blue to indigo.

@@ -1,0 +1,15 @@
+id: four-tool-portability
+name: Four-Tool Portability & Sync
+description: Checks native parity, graceful degradation, valid tool formats and packaging, and single-source sync across Claude Code, Cursor, Codex, and Antigravity.
+mandate:
+  - dimension: Native four-tool parity and packaging
+    focus: Install paths, frontmatter, invocations, and target formats work idiomatically across all four AI tools with no cross-tool leakage or undocumented global side effects.
+  - dimension: Graceful degradation
+    focus: When a tool lacks a native capability (hooks, subagents, slash commands), a clean fallback preserves behavioral parity.
+  - dimension: Single source, sync parity, and OS portability
+    focus: Per-tool outputs derive from and stay synced with canonical sources and work cleanly across Node 24, Linux/WSL2, and macOS.
+calibration:
+  - keep: Relies on Claude Code PreToolUse hooks for safety gating without defining how Cursor, Codex, and Antigravity enforce the same check.
+    drop: Add support for a fifth AI editor not in Loop Studio's target list.
+  - keep: Cursor rule output emits Claude-only `allowed-tools` frontmatter and drops the required `alwaysApply` field.
+    drop: Prefer a different file-copy helper when both copies produce identical synced outputs.

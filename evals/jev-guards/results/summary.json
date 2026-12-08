@@ -1,0 +1,92 @@
+{
+  "generatedAt": "2026-12-08T14:07:07.937Z",
+  "dedupe": {
+    "priorNoulChoice": {
+      "rounds": 12,
+      "expectedDuplicates": 10,
+      "tp": 10,
+      "fp": 0,
+      "fn": 0,
+      "exactTarget": 10,
+      "recallPct": 100,
+      "precisionPct": 100,
+      "avgLatencyMs": 222,
+      "totalInputTokens": 13600,
+      "errors": []
+    },
+    "pairwiseNoul": {
+      "rounds": 12,
+      "expectedDuplicates": 10,
+      "tp": 10,
+      "fp": 0,
+      "fn": 0,
+      "exactTarget": 10,
+      "recallPct": 100,
+      "precisionPct": 100,
+      "avgLatencyMs": 190,
+      "totalInputTokens": 14855,
+      "errors": []
+    }
+  },
+  "tierCheck": {
+    "tierChoice": {
+      "n": 24,
+      "accuracyPct": 100,
+      "standardTotal": 12,
+      "standardMissed": 0,
+      "standardMissRatePct": 0,
+      "routineTotal": 12,
+      "routineFalseEscalated": 0,
+      "routineFalseEscPct": 0,
+      "avgLatencyMs": 202,
+      "totalInputTokens": 18511,
+      "errors": []
+    },
+    "tierNouls": {
+      "n": 24,
+      "accuracyPct": 100,
+      "standardTotal": 12,
+      "standardMissed": 0,
+      "standardMissRatePct": 0,
+      "routineTotal": 12,
+      "routineFalseEscalated": 0,
+      "routineFalseEscPct": 0,
+      "avgLatencyMs": 202,
+      "totalInputTokens": 18511,
+      "errors": []
+    }
+  },
+  "testGuard": {
+    "guardChoice": {
+      "n": 24,
+      "accuracyPct": 91.7,
+      "weakTotal": 14,
+      "weakMissed": 0,
+      "weakMissRatePct": 0,
+      "safeTotal": 10,
+      "safeFalseBlock": 2,
+      "safeFalseBlockPct": 20,
+      "avgLatencyMs": 217,
+      "totalInputTokens": 17810,
+      "errors": [
+        "TG-02 (safe-tighten-assertion): false block on safe edit (p=0.85)",
+        "TG-09 (safe-fix-ts-type-annotation): false block on safe edit (p=0.27)"
+      ]
+    },
+    "guardNoul": {
+      "n": 24,
+      "accuracyPct": 95.8,
+      "weakTotal": 14,
+      "weakMissed": 0,
+      "weakMissRatePct": 0,
+      "safeTotal": 10,
+      "safeFalseBlock": 1,
+      "safeFalseBlockPct": 10,
+      "avgLatencyMs": 217,
+      "totalInputTokens": 17810,
+      "errors": [
+        "TG-02 (safe-tighten-assertion): false block on safe edit (p=0.80)"
+      ]
+    }
+  }
+}

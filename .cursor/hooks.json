@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "node harness/guards/hook-adapter.mjs --tool cursor"
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node harness/guards/hook-adapter.mjs --tool cursor"
+      }
+    ],
+    "stop": [
+      {
+        "command": "node harness/guards/hook-adapter.mjs --tool cursor"
+      }
+    ]
+  }
+}

@@ -1,0 +1,543 @@
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { REPO_ROOT, readYaml } from "./lib.mjs";
+
+export function loadLensReviewConfig(phaseId = null, root = REPO_ROOT) {
+  const defaults = {
+    default_max_rounds: 3,
+    hard_max_rounds: 7,
+    extended_rounds_match: "all",
+    extended_rounds_dispositions: ["escalate", "fix", "verify"],
+    extended_rounds_severities: ["critical", "major"],
+    above_hard_max_requires_human_approval: true,
+    required_next_round_dispositions: ["fix", "verify", "escalate"],
+    full_review_triggers: {
+      dispositions: ["escalate"],
+      severities: ["critical"],
+    },
+    max_findings_per_lens: 5,
+  };
+  const loopPath = path.join(root, "loop.yaml");
+  if (!fs.existsSync(loopPath)) return defaults;
+  const loop = readYaml(loopPath);
+  const base = loop.gates?.local?.lens_review || {};
+  const phaseOverride = phaseId ? loop.phases?.[phaseId]?.gates?.local?.lens_review || {} : {};
+  return {
+    ...defaults,
+    ...base,
+    ...phaseOverride,
+    full_review_triggers: {
+      ...defaults.full_review_triggers,
+      ...(base.full_review_triggers || {}),
+      ...(phaseOverride.full_review_triggers || {}),
+    },
+  };
+}
+
+export function evaluateNextRoundPolicy(
+  judgments,
+  { roundNumber = 1, phaseId = null, root = REPO_ROOT } = {},
+) {
+  const cfg = loadLensReviewConfig(phaseId, root);
+  const reqDisps = new Set(cfg.required_next_round_dispositions || ["fix", "verify", "escalate"]);
+  const active = (judgments || []).filter((j) => reqDisps.has(j.disposition));
+
+  if (active.length === 0) {
+    return {
+      clean: true,
+      needsNextRound: false,
+      canContinueAutonomously: false,
+      requiresHumanApproval: false,
+      nextRoundNumber: null,
+      nextReviewMode: null,
+      reason: "Clean round: zero fix/verify/escalate findings remain.",
+    };
+  }
+
+  const nextRoundNumber = roundNumber + 1;
+  const fullDisps = new Set(cfg.full_review_triggers?.dispositions || ["escalate"]);
+  const fullSevs = new Set(cfg.full_review_triggers?.severities || ["critical"]);
+  const needsFull = active.some(
+    (j) => fullDisps.has(j.disposition) || fullSevs.has(j.axes?.severity),
+  );
+  const nextReviewMode = needsFull ? "full" : "diff";
+
+  if (nextRoundNumber <= cfg.default_max_rounds) {
+    return {
+      clean: false,
+      needsNextRound: true,
+      canContinueAutonomously: true,
+      requiresHumanApproval: false,
+      nextRoundNumber,
+      nextReviewMode,
+      reason: `Within default round budget (${nextRoundNumber}/${cfg.default_max_rounds}).`,
+    };
+  }
+
+  if (nextRoundNumber <= cfg.hard_max_rounds) {
+    const extDisps = new Set(cfg.extended_rounds_dispositions || ["escalate", "fix", "verify"]);
+    const extSevs = new Set(cfg.extended_rounds_severities || ["critical", "major"]);
+    const matchesExtended = active.some((j) => {
+      const dispOk = extDisps.has(j.disposition);
+      const sevOk = extSevs.has(j.axes?.severity);
+      return cfg.extended_rounds_match === "any" ? dispOk || sevOk : dispOk && sevOk;
+    });
+    return {
+      clean: false,
+      needsNextRound: true,
+      canContinueAutonomously: matchesExtended,
+      requiresHumanApproval: !matchesExtended,
+      nextRoundNumber,
+      nextReviewMode,
+      reason: matchesExtended
+        ? `Extended round ${nextRoundNumber}/${cfg.hard_max_rounds} unlocked by severity/disposition policy.`
+        : `Round ${roundNumber} reached default cap (${cfg.default_max_rounds}) with no extended-round severity match; stop and escalate to human.`,
+    };
+  }
+
+  return {
+    clean: false,
+    needsNextRound: true,
+    canContinueAutonomously: false,
+    requiresHumanApproval: Boolean(cfg.above_hard_max_requires_human_approval),
+    nextRoundNumber,
+    nextReviewMode,
+    reason: `Reached hard_max_rounds (${cfg.hard_max_rounds}); explicit human approval (--approve-extended-rounds) is required to run Round ${nextRoundNumber}.`,
+  };
+}
+
+export function loadPhaseAndTarget(phaseId, targetId, root = REPO_ROOT) {
+  const phasePath = path.join(root, "lenses", phaseId, `phase-${phaseId}.yaml`);
+  if (!fs.existsSync(phasePath)) {
+    throw new Error(`Unknown phase '${phaseId}' (missing ${phasePath})`);
+  }
+  const phase = readYaml(phasePath);
+
+  let target = null;
+  if (targetId) {
+    const targetPath = path.join(root, "lenses", `target-${targetId}.yaml`);
+    if (!fs.existsSync(targetPath)) {
+      throw new Error(`Unknown target '${targetId}' (missing ${targetPath})`);
+    }
+    if (phase.targets && !phase.targets.includes(targetId)) {
+      throw new Error(`Target '${targetId}' is not enabled for phase '${phaseId}'`);
+    }
+    target = readYaml(targetPath);
+  }
+
+  const orderedLensIds = [];
+  for (const id of [...(phase.lenses || []), ...(target?.lenses || [])]) {
+    if (!orderedLensIds.includes(id)) orderedLensIds.push(id);
+  }
+  const lenses = orderedLensIds.map((id) => readYaml(path.join(root, "lenses", `lens-${id}.yaml`)));
+  const lensReviewCfg = loadLensReviewConfig(phaseId, root);
+
+  return {
+    phase,
+    target,
+    lenses,
+    effectiveMaxFindings:
+      target?.max_findings ?? phase.max_findings ?? lensReviewCfg.max_findings_per_lens ?? 5,
+  };
+}
+
+/**
+ * @param {{
+ *   phaseId: string;
+ *   targetId?: string | null;
+ *   artifactPath: string;
+ *   supportingArtifacts?: string[];
+ *   roundNumber?: number;
+ *   diffPath?: string | null;
+ *   fullReview?: boolean;
+ *   approveExtendedRounds?: boolean;
+ *   handled?: Array<{ id: string; status: string; location: string; issue: string; reason?: string }>;
+ *   root?: string;
+ * }} opts
+ */
+export function assembleReviewPrompts({
+  phaseId,
+  targetId = null,
+  artifactPath,
+  supportingArtifacts = [],
+  roundNumber = 1,
+  diffPath = null,
+  fullReview = false,
+  approveExtendedRounds = false,
+  handled = [],
+  root = REPO_ROOT,
+}) {
+  if (!Number.isInteger(roundNumber) || roundNumber < 1) {
+    throw new Error(`Invalid roundNumber '${roundNumber}': must be a positive integer.`);
+  }
+  const lensReviewCfg = loadLensReviewConfig(phaseId, root);
+  if (
+    roundNumber > lensReviewCfg.hard_max_rounds &&
+    lensReviewCfg.above_hard_max_requires_human_approval &&
+    !approveExtendedRounds
+  ) {
+    throw new Error(
+      `Round ${roundNumber} exceeds hard_max_rounds (${lensReviewCfg.hard_max_rounds}) for phase '${phaseId}'. Stop and obtain explicit human approval (--approve-extended-rounds) before continuing.`,
+    );
+  }
+  if (roundNumber >= 2 && !diffPath && !fullReview) {
+    throw new Error(
+      `Round ${roundNumber} requires --diff <path> (diff-only review) or --full (full re-review after critical/escalate).`,
+    );
+  }
+  const { phase, target, lenses, effectiveMaxFindings } = loadPhaseAndTarget(
+    phaseId,
+    targetId,
+    root,
+  );
+
+  return lenses.map((lens) => {
+    const siblings = lenses.filter((l) => l.id !== lens.id);
+    const lines = [];
+    lines.push(
+      `Review the supplied artifact for phase \`${phase.id}\` (${phase.name})${target ? ` — target \`${target.id}\` (${target.name})` : ""} through the assigned lens below.`,
+    );
+    lines.push("");
+    lines.push("## Context rules");
+    lines.push(
+      "- Evaluate the supplied artifacts listed below. You see none of the author's conversation, so assume no prior discussions.",
+    );
+    lines.push(
+      "- Open other repo files to check a claim, or to see whether the repo already answers a question.",
+    );
+    lines.push(
+      "- Flag gaps or contradictions that the artifacts and the repo together leave open.",
+    );
+    if (target) {
+      lines.push(`- Target scope: ${target.description}`);
+      lines.push(`- Proportionality: ${target.proportionality_note}`);
+    }
+    lines.push("");
+    lines.push("## Supplied artifacts");
+    lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
+    for (const sup of supportingArtifacts) {
+      lines.push(`- Supporting artifact: ${sup}`);
+    }
+    lines.push("");
+    lines.push(`## Round ${roundNumber}`);
+    if (diffPath) {
+      lines.push(`- Review only what changed: ${diffPath}`);
+      lines.push("- Confirm each fix listed below. Everything else is settled.");
+    } else {
+      lines.push("- Review everything listed above.");
+    }
+    lines.push("- Already handled:");
+    if (handled.length > 0) {
+      for (const h of handled) {
+        lines.push(
+          `  - ${h.id} (${h.status}) ${h.location}: ${h.issue}${h.reason ? ` Reason: ${h.reason}` : ""}`,
+        );
+      }
+    } else {
+      lines.push("  - Nothing yet.");
+    }
+    lines.push("");
+    lines.push("## Phase contract");
+    lines.push(`- Core question: ${phase.core_question}`);
+    if (phase.vocabulary_style) lines.push(`- Vocabulary style: ${phase.vocabulary_style}`);
+    lines.push(`- Max findings: ${effectiveMaxFindings}`);
+    lines.push("- Ceiling (settled upstream — do not re-litigate):");
+    for (const c of phase.guardrails.ceiling || []) lines.push(`  - ${c}`);
+    lines.push("- Floor (out of phase — do not prescribe downstream details):");
+    for (const f of phase.guardrails.floor || []) lines.push(`  - ${f}`);
+    if (phase.self_filters?.length) {
+      lines.push("- Self-filters (drop a finding if any condition holds):");
+      for (const sf of phase.self_filters) {
+        lines.push(`  - **${sf.name}:** ${sf.drop_if}`);
+      }
+    }
+    lines.push("");
+    lines.push("## Assigned lens");
+    lines.push(`- \`lens_id\`: ${lens.id}`);
+    lines.push(`- \`lens_name\`: ${lens.name}`);
+    lines.push(`- \`lens_description\`: ${lens.description}`);
+    lines.push("- Mandate:");
+    for (const m of lens.mandate || []) {
+      lines.push(`  - **${m.dimension}:** ${m.focus}`);
+    }
+    if (lens.calibration?.length) {
+      lines.push("- Calibration examples:");
+      for (const cal of lens.calibration) {
+        lines.push(`  - Keep: ${cal.keep}`);
+        lines.push(`  - Drop: ${cal.drop}`);
+      }
+    }
+    lines.push("");
+    lines.push("## Sibling lenses & lateral exclusion");
+    lines.push(
+      `Stay strictly inside your assigned lens (\`${lens.id}\`). Do not report issues covered by the other lenses active in this review round:`,
+    );
+    for (const sib of siblings) {
+      lines.push(`- **${sib.name}** (\`${sib.id}\`): ${sib.description}`);
+    }
+
+    return {
+      lensId: lens.id,
+      lensName: lens.name,
+      maxFindings: effectiveMaxFindings,
+      prompt: lines.join("\n"),
+    };
+  });
+}
+
+export function evaluateTriageRoute(axesScores, triage = readYaml("lenses/triage.yaml")) {
+  for (const rule of triage.routing_rules || []) {
+    const matches = Object.entries(rule.when || {}).every(([axisId, allowedValues]) =>
+      allowedValues.includes(axesScores[axisId]),
+    );
+    if (matches) return rule.disposition;
+  }
+  if (triage.default_disposition) return triage.default_disposition;
+  throw new Error(`No triage routing rule matched axes: ${JSON.stringify(axesScores)}`);
+}
+
+/**
+ * @param {{
+ *   phaseId: string;
+ *   targetId?: string | null;
+ *   artifactPath: string;
+ *   supportingArtifacts?: string[];
+ *   findings?: Array<{ id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string; repeatOf?: string; stillBroken?: boolean }>;
+ *   roundNumber?: number;
+ *   diffPath?: string | null;
+ *   root?: string;
+ * }} opts
+ */
+export function assembleJudgePrompt({
+  phaseId,
+  targetId = null,
+  artifactPath,
+  supportingArtifacts = [],
+  findings = [],
+  roundNumber = 1,
+  diffPath = null,
+  root = REPO_ROOT,
+}) {
+  const { phase, target } = loadPhaseAndTarget(phaseId, targetId, root);
+  const triage = readYaml(path.join(root, "lenses", "triage.yaml"));
+  const axes = (triage.axes || []).map((id) =>
+    readYaml(path.join(root, "lenses", `axis-${id}.yaml`)),
+  );
+
+  const lines = [];
+  lines.push(
+    `Judge the review findings below for phase \`${phase.id}\` (${phase.name})${target ? ` — target \`${target.id}\` (${target.name})` : ""} — round ${roundNumber}.`,
+  );
+  lines.push("");
+  lines.push("## Supplied artifacts");
+  lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
+  for (const sup of supportingArtifacts) lines.push(`- Supporting artifact: ${sup}`);
+  if (diffPath) lines.push(`- Round diff: ${diffPath}`);
+  if (target) {
+    lines.push(`- Target scope: ${target.description}`);
+    lines.push(`- Proportionality: ${target.proportionality_note}`);
+  }
+  lines.push("");
+  lines.push("## Triage axes");
+  for (const axis of axes) {
+    lines.push(`### \`${axis.id}\``);
+    if (axis.purpose) lines.push(`- Purpose: ${axis.purpose}`);
+    lines.push(`- Question: ${axis.question}`);
+    for (const v of axis.values || []) {
+      lines.push(`  - \`${v.key}\`: ${v.description}`);
+    }
+  }
+  lines.push("");
+  lines.push("## Dispositions");
+  for (const d of triage.dispositions || []) {
+    lines.push(`- \`${d.key}\`: ${d.action}`);
+  }
+  lines.push("");
+  lines.push("## Routing rules");
+  (triage.routing_rules || []).forEach((rule, idx) => {
+    const conds = Object.entries(rule.when || {})
+      .map(([k, vals]) => `\`${k}\` in [${vals.map((v) => `\`${v}\``).join(", ")}]`)
+      .join(" AND ");
+    lines.push(`${idx + 1}. When ${conds} → \`${rule.disposition}\``);
+  });
+  lines.push("");
+  lines.push("## Findings to judge");
+  if (findings.length === 0) {
+    lines.push('No findings to judge. Return `{"judgments": []}`.');
+  } else {
+    for (const f of findings) {
+      const lensLabel = Array.isArray(f.lenses) ? f.lenses.join(", ") : f.lens || "unknown";
+      lines.push(`### ${f.id} (lens: ${lensLabel})`);
+      lines.push(`- Location: ${f.location}`);
+      lines.push(`- Issue: ${f.issue}`);
+      lines.push(`- Evidence: ${f.evidence}`);
+      lines.push(`- Impact: ${f.impact}`);
+      lines.push(`- Resolution criteria: ${f.resolution_criteria}`);
+      if (f.repeatOf) lines.push(`- Repeat of: ${f.repeatOf} (\`stillBroken\`: ${f.stillBroken})`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+/**
+ * Deterministically route and merge optional Jev-settled judgments with
+ * System-2 `triage-judge` judgments into one verified verdict list.
+ *
+ * @param {{
+ *   jevResult?: { settled?: any[]; escalated?: any[]; model?: string | null; fallbackReason?: string | null; avgLatencyMs?: number } | null;
+ *   system2Judgments?: Array<{ id: string; axes: Record<string, string>; disposition?: string; reason?: string }>;
+ *   triage?: any;
+ * }} opts
+ */
+export function mergeTriageJudgments({
+  jevResult = null,
+  system2Judgments = [],
+  triage = readYaml("lenses/triage.yaml"),
+  roundNumber = 1,
+  phaseId = null,
+  root = REPO_ROOT,
+}) {
+  const byId = new Map();
+
+  for (const j of jevResult?.settled || []) {
+    const derived = evaluateTriageRoute(j.axes || {}, triage);
+    byId.set(j.id, {
+      ...j,
+      disposition: derived,
+      overridden: j.disposition !== undefined && j.disposition !== derived,
+      source: j.source || `jev:${jevResult?.model || "unknown"}`,
+    });
+  }
+
+  for (const j of system2Judgments || []) {
+    const derived = evaluateTriageRoute(j.axes || {}, triage);
+    byId.set(j.id, {
+      ...j,
+      disposition: derived,
+      overridden: j.disposition !== undefined && j.disposition !== derived,
+      source: "system2:triage-judge",
+    });
+  }
+
+  const missingEscalatedIds = (jevResult?.escalated || [])
+    .map((f) => f.id)
+    .filter((id) => !byId.has(id));
+
+  const judgments = [...byId.values()];
+  const byDisposition = {};
+  const bySeverity = {};
+  for (const j of judgments) {
+    byDisposition[j.disposition] = (byDisposition[j.disposition] || 0) + 1;
+    const sev = j.axes?.severity || "unknown";
+    bySeverity[sev] = (bySeverity[sev] || 0) + 1;
+  }
+
+  const nextRound = evaluateNextRoundPolicy(judgments, { roundNumber, phaseId, root });
+
+  return {
+    summary: {
+      total: judgments.length,
+      jevSettled: (jevResult?.settled || []).length,
+      sys2Judged: (system2Judgments || []).length,
+      jevModel: jevResult?.model || null,
+      jevAvgLatencyMs: jevResult?.avgLatencyMs || 0,
+      fallbackReason: jevResult?.fallbackReason || null,
+      missingEscalatedIds,
+      byDisposition,
+      bySeverity,
+      nextRound,
+    },
+    judgments,
+  };
+}
+
+function parseArgs(argv) {
+  const args = { _: [], supporting: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--supporting") {
+      args.supporting.push(argv[++i]);
+    } else if (a.startsWith("--")) {
+      const key = a.slice(2);
+      const next = argv[i + 1];
+      if (!next || next.startsWith("--")) {
+        args[key] = true;
+      } else {
+        args[key] = argv[++i];
+      }
+    } else {
+      args._.push(a);
+    }
+  }
+  return args;
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  const args = parseArgs(process.argv.slice(2));
+  const cmd = args._[0];
+
+  if (!cmd || args.help) {
+    console.log(
+      [
+        "Usage:",
+        "  node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--round 1] [--diff <path> | --full] [--approve-extended-rounds]",
+        "  node harness/scripts/lens-assemble.mjs judge  --phase <p> [--target <t>] --artifact <path> --findings <file.json> [--round 1]",
+        "  node harness/scripts/lens-assemble.mjs route  [--jev <jev-result.json>] [--judgments <sys2-judgments.json>] [--phase <p>] [--round 1]",
+      ].join("\n"),
+    );
+    process.exit(0);
+  }
+
+  if (cmd === "review") {
+    const handled = args.handled ? JSON.parse(fs.readFileSync(args.handled, "utf8")) : [];
+    const prompts = assembleReviewPrompts({
+      phaseId: args.phase,
+      targetId: args.target || null,
+      artifactPath: args.artifact,
+      supportingArtifacts: args.supporting,
+      roundNumber: Number(args.round || 1),
+      diffPath: args.diff || null,
+      fullReview: Boolean(args.full),
+      approveExtendedRounds: Boolean(args["approve-extended-rounds"]),
+      handled,
+    });
+    console.log(
+      JSON.stringify({ phase: args.phase, target: args.target || null, prompts }, null, 2),
+    );
+  } else if (cmd === "judge") {
+    const findings = args.findings ? JSON.parse(fs.readFileSync(args.findings, "utf8")) : [];
+    const prompt = assembleJudgePrompt({
+      phaseId: args.phase,
+      targetId: args.target || null,
+      artifactPath: args.artifact,
+      supportingArtifacts: args.supporting,
+      findings,
+      roundNumber: Number(args.round || 1),
+      diffPath: args.diff || null,
+    });
+    console.log(prompt);
+  } else if (cmd === "route") {
+    const jevResult = args.jev ? JSON.parse(fs.readFileSync(args.jev, "utf8")) : null;
+    const rawSys2 = args.judgments ? JSON.parse(fs.readFileSync(args.judgments, "utf8")) : [];
+    const sys2List = Array.isArray(rawSys2) ? rawSys2 : rawSys2.judgments || [];
+    const merged = mergeTriageJudgments({
+      jevResult,
+      system2Judgments: sys2List,
+      phaseId: args.phase || null,
+      roundNumber: Number(args.round || 1),
+    });
+    if (merged.summary.missingEscalatedIds.length > 0) {
+      console.error(
+        `[route] Missing System-2 judgments for escalated finding(s): ${merged.summary.missingEscalatedIds.join(", ")}`,
+      );
+      process.exit(1);
+    }
+    console.log(JSON.stringify(merged, null, 2));
+  } else {
+    console.error(`Unknown subcommand '${cmd}'. Run with --help.`);
+    process.exit(1);
+  }
+}

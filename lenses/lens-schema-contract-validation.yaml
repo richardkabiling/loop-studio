@@ -1,0 +1,13 @@
+id: schema-contract-validation
+name: Schema Contract, Defaults & Validation Parity
+description: Checks unambiguous field and default semantics, validation constraint precision, actionable errors, and parity across schema, types, examples, and consumers.
+mandate:
+  - dimension: Unambiguous fields, defaults, and constraints
+    focus: Field names, enums, omission defaults, and validation constraints have one clear interpretation without accepting invalid configs or rejecting valid ones.
+  - dimension: Schema, types, examples, and consumer parity
+    focus: Schema definitions stay 1:1 with TypeScript types, bundled examples validate cleanly, and discover/generate/templates reference the exact same fields.
+  - dimension: Human editability and actionable validation errors
+    focus: Common configs stay concise to edit in plain YAML, and failed checks report the exact field path and fix.
+calibration:
+  - keep: Leaves undefined whether omitting `review.lenses` disables review or inherits defaults, or renames `tools` to `targets` while discover still writes `tools`.
+    drop: Alphabetize property keys inside `$defs`.

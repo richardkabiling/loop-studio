@@ -1,0 +1,13 @@
+id: user-correction-ergonomics
+name: User Review & Correction Flow
+description: Checks provenance-backed summaries, low-friction user corrections, and preservation of user overrides during discovery.
+mandate:
+  - dimension: Readable summary with provenance
+    focus: Discovered facts are presented concisely with the repo file that backed each claim so users can verify them in seconds.
+  - dimension: Low-friction corrections
+    focus: Users can edit, confirm, or dismiss individual facts or unknowns directly rather than restarting discovery.
+  - dimension: Preservation of user corrections
+    focus: User overrides carry cleanly into discover and survive re-exploration without being silently clobbered.
+calibration:
+  - keep: Presents inferred build commands without citing source files or letting the user override a wrong command before discover begins.
+    drop: Change markdown table column alignment style.

@@ -1,0 +1,8 @@
+id: skill-explore
+name: Explore Skill (Repo Analyzer)
+description: Read-only repo analyzer skill (skills/explore/) producing file-cited stack facts, exceptions, and unknowns for skill-collaborate.
+proportionality_note: Meta-level local skill that inspects a user's repo to discover tech stacks, conventions, and exceptional paths (legacy folders, generated files) backed by concrete file evidence. Runs locally in an AI agent—prioritize factual grounding, exception sensitivity, read-only safety, and token discipline over static-analysis compiler engines.
+lenses:
+  - explore-evidence-exceptions
+  - read-only-handoff-budget
+  - user-correction-ergonomics

@@ -1,0 +1,37 @@
+id: build
+name: Build
+artifact_under_review: Deliverable implementation diff (code, schemas, templates, skills, docs, fixtures, and synced outputs)
+core_question: Does the implementation deliver the work item and approved design accurately, safely, and portably across all four AI tools?
+vocabulary_style: Concrete file paths, line ranges, commands, state transitions, and observable behavioral defects.
+max_findings: 5
+lenses:
+  - spec-behavioral-correctness
+targets:
+  - schema
+  - kb
+  - engine
+  - templates
+  - tooling
+  - server
+  - web
+  - skill-entrypoint
+  - skill-explore
+  - skill-collaborate
+  - skill-generate
+  - skill-document
+  - evals
+  - docs-public
+  - docs-contributing
+  - harness-rubrics
+  - harness-agents
+  - harness-runtime
+  - harness-docs
+  - repo-infra
+guardrails:
+  ceiling:
+    - Product intent, deliverable architecture, and work-item scope are settled in Intent, Design, and Plan; do not redesign the feature.
+  floor:
+    - Formatting, linter-owned style, subjective naming preferences, and speculative refactors outside this work item.
+self_filters:
+  - name: Spec-and-Defect Test
+    drop_if: The finding is a stylistic preference or speculative refactor rather than a concrete bug, safety hazard, sync drift, or spec mismatch.

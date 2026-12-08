@@ -1,0 +1,8 @@
+id: server
+name: Local Interview Server & Bridge Protocol
+description: Localhost HTTP/API server (packages/server/) serving the web interview UI and owning the canonical server-web-agent bridge protocol (packages/server/src/protocol/) for questions, prefills, state persistence, and handoff.
+proportionality_note: Ephemeral single-user localhost (127.0.0.1) server spawned during collaborative setup sessions (not a multi-tenant web service). Prioritize strict localhost binding, clean startup/teardown, port conflict handling, and unambiguous bridge contracts over cloud auth or clustering.
+lenses:
+  - handoff-resume-lifecycle
+  - local-safety-isolation
+  - schema-contract-wiring

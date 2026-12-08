@@ -1,0 +1,8 @@
+id: harness-agents
+name: Harness Canonical Definitions, Skills & Templates
+description: Authored-once canonical AI-facing harness definitions (loop.yaml, AGENTS.md, CLAUDE.md, .agents/skills/loop*/, harness/agents/, harness/prompts/, harness/templates/).
+proportionality_note: Internal canonical agent instructions and phase skills for developing Loop Studio across four tools. Prioritize <24 KB root budget, progressive disclosure, unambiguous stop/approval gates, and abstract model-tier decoupling over verbose prompt essays.
+lenses:
+  - four-tool-portability
+  - generated-clarity-token-discipline
+  - workflow-usability-accessibility

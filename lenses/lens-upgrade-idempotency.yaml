@@ -1,0 +1,13 @@
+id: upgrade-idempotency
+name: Upgrade Idempotency & Marker Preservation
+description: Checks idempotent re-runs, preservation of user customizations via managed markers, and safe stale-file cleanup.
+mandate:
+  - dimension: True idempotency
+    focus: Re-running generate on an unchanged loop config produces zero unintended diffs and no duplicated managed blocks.
+  - dimension: Customization preservation on upgrade
+    focus: Managed marker regions update cleanly while preserving all user-authored edits outside managed boundaries.
+  - dimension: Orphan and stale-file handling
+    focus: Removed modules surface stale generated files for explicit user action without silently deleting user work.
+calibration:
+  - keep: Running generate twice appends the Loop Studio block to `AGENTS.md` a second time or wipes user notes outside managed markers.
+    drop: Change decorative dashes inside marker comment syntax without affecting matching.

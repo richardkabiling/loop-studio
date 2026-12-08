@@ -1,0 +1,63 @@
+axes:
+  - validity
+  - severity
+  - deferrability
+  - resolution
+dispositions:
+  - key: fix
+    action: Edit the current phase artifact (Intent, Design, Plan, or Build PR) directly before exiting this phase.
+  - key: verify
+    action: Reproduce locally, verify against live repo truth, or run a timeboxed spike or discovery check before editing.
+  - key: escalate
+    action: Re-grill stakeholders or reopen an earlier phase to resolve a missing decision, scope tradeoff, or upstream contradiction.
+  - key: defer
+    action: Carry forward as an open item for a later phase or track as a non-blocking follow-up PR.
+  - key: drop
+    action: Discard and log for lens calibration.
+routing_rules:
+  - when:
+      validity:
+        - drop
+    disposition: drop
+  - when:
+      validity:
+        - downstream_drift
+    disposition: defer
+  - when:
+      severity:
+        - critical
+      resolution:
+        - fix_here
+    disposition: fix
+  - when:
+      severity:
+        - critical
+      resolution:
+        - verify_or_spike
+    disposition: verify
+  - when:
+      severity:
+        - critical
+      resolution:
+        - escalate_upstream
+    disposition: escalate
+  - when:
+      severity:
+        - nit
+    disposition: drop
+  - when:
+      deferrability:
+        - defer
+    disposition: defer
+  - when:
+      resolution:
+        - fix_here
+    disposition: fix
+  - when:
+      resolution:
+        - verify_or_spike
+    disposition: verify
+  - when:
+      resolution:
+        - escalate_upstream
+    disposition: escalate

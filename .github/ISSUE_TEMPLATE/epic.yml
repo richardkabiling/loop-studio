@@ -1,0 +1,35 @@
+name: Epic
+description: Top-level initiative linking Intent, Designs, Plan, and child Work Items
+title: "[Epic] "
+labels: ["type:epic", "tier:standard"]
+body:
+  - type: input
+    id: intent_path
+    attributes:
+      label: Intent Artifact Path
+      placeholder: docs/sdlc/001-my-epic/intent.md
+    validations:
+      required: true
+  - type: dropdown
+    id: branch_mode
+    attributes:
+      label: Branch Mode
+      options:
+        - trunk (default — wi/* PRs merge directly to main)
+        - epic (opt-in — coupled intermediate state via epic/* branch)
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem & Outcome Summary
+      placeholder: Concise summary of the problem, affected targets, and EARS acceptance criteria IDs (AC-001..).
+    validations:
+      required: true
+  - type: textarea
+    id: work_items
+    attributes:
+      label: Child Work Items
+      placeholder: |
+        - [ ] #TBD — WI-1 (<target>)
+        - [ ] #TBD — WI-2 (<target>)

@@ -1,0 +1,17 @@
+id: verification-shippability
+name: Verification & Shippability
+description: Checks observable verification criteria, working intermediate main-branch states, integration checks, and high-risk safeguards.
+mandate:
+  - dimension: Observable verification criteria
+    focus: Every work item specifies a concrete, objective way a tester, agent, or user can observe that it works, rather than vague claims ('works as expected', 'tests pass').
+  - dimension: Working intermediate states
+    focus: Each merged work item leaves the product and existing workflows working on the main branch, with explicit safe intermediate states or gating when a user-facing capability spans multiple PRs.
+  - dimension: Cross-deliverable integration verification
+    focus: When an end-to-end outcome spans multiple deliverable designs, the plan names where and how the integrated behavior is verified once the pieces connect.
+  - dimension: High-risk change safeguards
+    focus: Irreversible, destructive, or compatibility-sensitive items (format transitions, migrations, breaking contract shifts) define explicit compatibility or recovery checks before downstream work relies on them.
+calibration:
+  - keep: W3's verification states only 'confirm review flow works', giving a tester no observable pass/fail behavior to verify.
+    drop: Add a Vitest unit test with mocked clock fixtures asserting retryDelay equals 500ms.
+  - keep: W2 removes the legacy config reader while W4 migrates callers in a later wave, leaving the product broken on main between W2 and W4.
+    drop: W4 must list W2 in blockedBy because W4 imports types exported by W2.

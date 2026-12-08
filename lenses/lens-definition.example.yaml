@@ -1,0 +1,23 @@
+id: design
+name: Design
+artifact_under_review: Deliverable design document (solution shape, interfaces, user/agent flows, boundaries, and tradeoffs)
+core_question: Does this design solve the stated intent cleanly, safely, and proportionately for its target deliverable?
+vocabulary_style: Conceptual solution shape, workflows, contracts, and deliverable boundary terms only.
+max_findings: 5
+lenses:
+  - intent-fit-proportionality
+targets:
+  - harness
+  - schema
+  - skill-generate
+guardrails:
+  ceiling:
+    - Product problem, domain policies, and acceptance criteria are settled in Intent.
+  floor:
+    - Code-level implementation details, helper functions, syntax, regexes, and unit test code.
+    - Execution planning, PR slicing, and wave sequencing.
+self_filters:
+  - name: Multiple-Implementations Test
+    drop_if: Two engineers could implement this same conceptual design differently and the finding only applies to one implementation choice.
+  - name: Target Proportionality Test
+    drop_if: The finding demands enterprise or SaaS machinery disproportionate to the target's proportionality note.

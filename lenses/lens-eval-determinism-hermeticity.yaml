@@ -1,0 +1,13 @@
+id: eval-determinism-hermeticity
+name: Eval Determinism, Hermeticity & Cost
+description: Checks deterministic vs LLM tiering, fixture immutability, temp-dir isolation, no hidden environment coupling, and proportionate local cost.
+mandate:
+  - dimension: Deterministic vs LLM tiering and cost
+    focus: Structural, schema, render, and safety invariants run deterministically while LLM-graded evals stay tightly scoped and affordable locally.
+  - dimension: Fixture immutability and temp-dir isolation
+    focus: Eval runs operate on isolated temp copies, never mutate checked-in fixtures, and clean up reliably on failure.
+  - dimension: No hidden environment coupling
+    focus: Runs avoid hardcoded local paths, wall-clock timing assumptions under WSL2, or implicit global git state.
+calibration:
+  - keep: Uses an LLM judge to check JSON schema validity or writes generated files directly into `evals/fixtures/node-service/`.
+    drop: Change the temp-dir filename prefix string.

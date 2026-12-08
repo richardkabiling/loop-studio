@@ -1,0 +1,64 @@
+{
+  "generated_by": "npm run harness:sync",
+  "note": "Antigravity discovers subagents at runtime via define_subagent / invoke_subagent. Phase skills read these canonical role configs.",
+  "subagent_max_depth": 1,
+  "parallel_worktrees_max": 7,
+  "parallel_readonly_agents_max": 7,
+  "agents": {
+    "builder": {
+      "name": "builder",
+      "description": "Implements a single Work Item inside its own git worktree and owned file paths, following TDD and Tier 0-1 verification.",
+      "model": "inherit",
+      "enableWriteTools": true,
+      "workspace": "share",
+      "maxTurns": 30,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 30 turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/builder.md"
+    },
+    "explorer": {
+      "name": "explorer",
+      "description": "Rapidly scans repository files, symbols, and conventions on a fast model and returns a concise file-cited map.",
+      "model": "flash",
+      "enableWriteTools": false,
+      "workspace": "inherit",
+      "maxTurns": 10,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 10 turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/explorer.md"
+    },
+    "lens-reviewer": {
+      "name": "lens-reviewer",
+      "description": "Reviews a phase artifact through one assigned lens without seeing the author's conversation.",
+      "model": "pro",
+      "enableWriteTools": false,
+      "workspace": "inherit",
+      "maxTurns": 12,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 12 turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/lens-reviewer.md"
+    },
+    "researcher": {
+      "name": "researcher",
+      "description": "Investigates questions against primary sources (official docs, specs, source code) and writes cited findings without modifying product code.",
+      "model": "pro",
+      "enableWriteTools": false,
+      "workspace": "inherit",
+      "maxTurns": 15,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 15 turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/researcher.md"
+    },
+    "triage-judge": {
+      "name": "triage-judge",
+      "description": "Judges review findings against the triage axes and routing rules without seeing the author's conversation.",
+      "model": "pro",
+      "enableWriteTools": false,
+      "workspace": "inherit",
+      "maxTurns": 12,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 12 turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/triage-judge.md"
+    }
+  }
+}

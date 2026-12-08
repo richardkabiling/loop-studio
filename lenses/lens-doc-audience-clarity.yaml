@@ -1,0 +1,13 @@
+id: doc-audience-clarity
+name: Doc Audience Clarity, Journey & Hygiene
+description: Checks cold-reader comprehension, honest maturity framing, end-to-end task or onboarding journeys with recovery notes, zero jargon leakage, and consistent terminology.
+mandate:
+  - dimension: Audience voice, cold-reader clarity, and honest status
+    focus: Public docs open with clear value and honest maturity framing within 30 seconds without leaking internal `harness/` or `/sdlc` jargon.
+  - dimension: Complete journey, checkpoints, and recovery
+    focus: Prerequisites, four-tool branches, worked examples, observable checkpoints, 'done' verification, and top failure snags form a complete arc.
+  - dimension: Terminology, anchors, and cross-link hygiene
+    focus: Product vocabulary stays consistent, reference anchors are stable, and cross-doc links resolve cleanly without scope bloat.
+calibration:
+  - keep: README opens with internal SDLC gate commands before explaining what Loop Studio generates, or Getting Started stops without showing how to verify the new loop works.
+    drop: Swap 'fast' for 'quick' in the opening sentence.

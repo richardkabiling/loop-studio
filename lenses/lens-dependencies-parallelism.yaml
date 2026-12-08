@@ -1,0 +1,17 @@
+id: dependencies-parallelism
+name: Dependencies & Parallelism
+description: Checks blocker DAG validity, parallel file-collision safety, wave width, and cross-deliverable sequencing.
+mandate:
+  - dimension: DAG validity and real blockers
+    focus: Dependencies are acyclic and every true prerequisite—especially cross-deliverable contracts, schemas, or shared groundwork—is declared as a blocker before dependent items run.
+  - dimension: Parallel collision safety
+    focus: Work items scheduled in the same wave own disjoint paths and do not contend over shared manifests, registries, barrel exports, or generated files.
+  - dimension: Wave width and bottleneck avoidance
+    focus: Shared foundations are isolated into small early work items so subsequent waves fan out cleanly rather than serializing independent work behind one oversized blocker.
+  - dimension: Epic and cross-deliverable sequencing
+    focus: Multi-epic dependencies and producer-before-consumer handoffs across deliverables reflect real execution constraints with no redundant or contradictory edges.
+calibration:
+  - keep: W2 (schema) and W3 (web) are scheduled in wave 1, but W3 consumes loop fields introduced by W2; W3 must be blocked by W2.
+    drop: Use git rebase instead of squash-merge when landing W2 and W3 to keep history linear.
+  - keep: Parallel items W4 and W5 in wave 2 both modify the shared command registry and generated index paths, causing guaranteed merge collisions.
+    drop: W4 spans too many UI screens and should be split into smaller PRs.

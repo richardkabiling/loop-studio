@@ -1,0 +1,13 @@
+id: approval-diff-flow
+name: Approval & Preview Flow
+description: Checks pre-write preview transparency, explicit approval and cancel gates, and post-write next-step messaging.
+mandate:
+  - dimension: Pre-write transparency
+    focus: Users see the exact files to be created, modified, or skipped—plus diffs for conflicts—before anything touches disk.
+  - dimension: Explicit approval and cancel gate
+    focus: Writing requires explicit user confirmation with a clean cancel or adjust option that leaves the repo untouched.
+  - dimension: Post-write summary and next step
+    focus: After writing, the user gets a concise inventory of changes and one concrete step to verify their new loop.
+calibration:
+  - keep: Preview shows only a file count ('12 files will be written') without listing paths or highlighting conflicts on existing files.
+    drop: Change ANSI color codes used for diff headings.

@@ -1,0 +1,24 @@
+id: plan
+name: Plan
+artifact_under_review: Execution plan (epics, work items, dependency waves, path ownership, and verification criteria)
+core_question: Does this plan decompose the intent and per-deliverable designs into complete, collision-free, verifiable work items that AI builders can ship safely in parallel?
+vocabulary_style: Work items, epics, deliverables, dependency waves, path boundaries, and observable verification terms only.
+max_findings: 5
+lenses:
+  - traceability-coverage
+  - dependencies-parallelism
+  - slicing-agent-readiness
+  - verification-shippability
+guardrails:
+  ceiling:
+    - Product intent, domain policies, and acceptance criteria are settled in Intent.
+    - Per-deliverable architecture, UX, interfaces, and technical approach are settled in Design; flag upstream gaps or cross-deliverable contradictions only when they block planning.
+  floor:
+    - "Source-code implementation details: function or class signatures, algorithms, variable names, syntax, exact diffs, and line-level code edits."
+    - Test implementation code, assertion libraries, mocks, fixtures, CI pipeline syntax, and git merge mechanics.
+    - Human staffing, sprint calendars, story-point estimates, and time-based deadlines.
+self_filters:
+  - name: Phase Boundary Check
+    drop_if: The finding re-litigates settled Intent or Design decisions above, or dictates Build-phase code or test implementation below.
+  - name: Builder Autonomy Check
+    drop_if: An AI builder can safely decide this during Build from the approved deliverable design without risking rework, merge collisions, broken main-branch states, or missed scope.

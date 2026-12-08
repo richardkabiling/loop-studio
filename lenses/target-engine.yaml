@@ -1,0 +1,9 @@
+id: engine
+name: Loop Studio Engine & CLI
+description: Setup/studio-time TypeScript engine and CLI (packages/engine/) owning deterministic repo exploration detectors, template rendering, diff previews, managed-block upgrades, LOOP.html doc rendering, and four-tool packaging.
+proportionality_note: Local developer CLI library running on Node 24 against a user's git repository. Prioritize deterministic outputs, zero data loss, clean errors, and low dependency count over plugin frameworks or background daemons.
+lenses:
+  - schema-contract-wiring
+  - overwrite-data-loss-safety
+  - upgrade-idempotency
+  - four-tool-portability

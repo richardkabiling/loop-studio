@@ -1,0 +1,13 @@
+id: generated-clarity-token-discipline
+name: Instruction Clarity, Human Readability & Token Discipline
+description: Checks unambiguous agent instructions and stop gates, human readability, minimal repo and context footprint, and clear user-edit markers.
+mandate:
+  - dimension: Unambiguous instructions and stop gates
+    focus: Delegation rules, approval pauses, and exit conditions are explicit with no contradictory commands or nonexistent tool calls.
+  - dimension: Minimal repo and context footprint
+    focus: Skills and generated loop files stay concise and emit only files required by chosen modules and tools without wasting context budget.
+  - dimension: Human readability and safe customization boundaries
+    focus: Rendered files read like intentional team docs and clearly separate user-editable sections from managed upgrade regions.
+calibration:
+  - keep: Entrypoint instructs the agent to run `discover` and `generate` without pausing for approval, or emits 18 files for a minimal routine loop.
+    drop: Reword 'Run the check' to 'Execute the check'.

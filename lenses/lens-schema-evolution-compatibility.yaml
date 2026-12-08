@@ -1,0 +1,13 @@
+id: schema-evolution-compatibility
+name: Schema Evolution & Compatibility
+description: Checks versioning policy, backwards compatibility with existing loop files, version guards, and safe default or tool evolution.
+mandate:
+  - dimension: Versioning policy and guards
+    focus: Schema version rules distinguish breaking vs additive changes and reject unsupported future versions clearly.
+  - dimension: Existing loop compatibility
+    focus: Previously valid loop files continue to load cleanly unless an explicit versioned breaking change and upgrade path are defined.
+  - dimension: Safe defaults, unknown fields, and tool evolution
+    focus: New optional fields preserve prior semantics and unknown-field or tool-capability evolution avoids brittle lock-in.
+calibration:
+  - keep: Adds `review.triage` to `required` on schema v1 without a version bump or compatibility rule, breaking all existing v1 loop files.
+    drop: Update a header comment timestamp.

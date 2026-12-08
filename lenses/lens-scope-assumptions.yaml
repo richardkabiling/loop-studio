@@ -1,0 +1,15 @@
+id: scope-assumptions
+name: Scope & Assumptions
+description: Checks explicit non-goals, unstated assumptions, external dependencies and handoffs, and ownership boundaries.
+mandate:
+  - dimension: Explicit non-goals and boundaries
+    focus: Edges of the intent are clear enough that designers will not silently expand scope into adjacent problems, actor groups, or lifecycle stages.
+  - dimension: Unstated assumptions
+    focus: Critical actor behaviors, domain preconditions, data availability, or operational readiness are declared rather than taken for granted.
+  - dimension: External dependencies and handoffs
+    focus: Reliance on external parties, partner teams, or upstream/downstream business processes is named along with handoff points.
+  - dimension: Ownership ambiguity
+    focus: Boundary situations clearly identify which actor, team, or organization owns a decision, exception, or ongoing responsibility.
+calibration:
+  - keep: Intent assumes customer eligibility data is already curated upstream, but does not name the owning party or whether onboarding new customers is in scope.
+    drop: Clarify which microservice owns the eligibility table and whether data sync uses CDC or webhooks.

@@ -1,0 +1,15 @@
+id: intent-fit-proportionality
+name: Intent Fit & Proportionality
+description: Checks that the design satisfies stated intent without unrequested scope, token bloat, or production-grade over-engineering.
+mandate:
+  - dimension: Intent traceability
+    focus: Every stated intent goal and acceptance criterion for the deliverable is satisfied without silent omissions.
+  - dimension: Proportionality
+    focus: Solution is right-sized for a local repo tool and avoids custom frameworks, remote infra, or speculative extensibility.
+  - dimension: Scope and token discipline
+    focus: No unrequested capabilities, redundant doc/schema duplication, or unbounded context-window and curation drag.
+calibration:
+  - keep: Design introduces a dynamic plugin loader for two static gate checks not generalized in Intent.
+    drop: Parse CLI flags with node:util parseArgs instead of a custom switch statement.
+  - keep: Knowledge design permits unbounded multi-page essays per topic with no size cap or curation budget.
+    drop: Add a vector database for semantic search over 20 markdown entries.

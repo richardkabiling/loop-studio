@@ -1,0 +1,8 @@
+id: skill-document
+name: Document Skill (Harness Documentation Generator)
+description: Documentation skill (skills/document/) generating human-readable documentation and offline visual summaries (e.g., LOOP.html and markdown reference) from loop.yaml via engine renderers.
+proportionality_note: Thin local skill orchestrating deterministic doc generation from loop.yaml. Prioritize factual fidelity to loop.yaml, clear enforced-vs-advisory labeling, and zero drift over bespoke CMS publishing pipelines.
+lenses:
+  - schema-contract-wiring
+  - doc-truth-source-sync
+  - generated-clarity-token-discipline

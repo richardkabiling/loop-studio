@@ -1,0 +1,13 @@
+id: knowledge-retrieval-actionability
+name: Knowledge Retrieval, Graph Integrity & Actionability
+description: Checks index registration, link integrity, cheap question-driven single-entry lookup, lean format, and decision usefulness for skills.
+mandate:
+  - dimension: Index registration and cheap single-entry lookup
+    focus: Directory taxonomy, index registration, and question-driven entry shape let agents find the exact entry in minimal reads.
+  - dimension: Link integrity and lean format
+    focus: Cross-links resolve cleanly without cycles or orphans, and entries stay within the token budget.
+  - dimension: Decision usefulness and cross-entry consistency
+    focus: Guidance directly informs explore/collaborate decisions and does not contradict sibling knowledge entries.
+calibration:
+  - keep: Adds `codex-skills.md` without registering it in `kb/INDEX.md`, forcing agents to scan the whole directory.
+    drop: Expand background history prose that does not affect skill decisions.

@@ -1,0 +1,21 @@
+id: scenarios-outcomes
+name: Scenarios & Outcomes
+description: Checks primary actor journeys, real-world disruptions, outcome boundaries, and independent pass/fail verifiability of acceptance criteria.
+mandate:
+  - dimension: Primary journeys
+    focus: Core actor goals, triggering situations, and expected domain outcomes are unambiguous.
+  - dimension: Real-world variations
+    focus: Meaningful domain disruptions are accounted for (partial participation, conflicting requests, reversed decisions, unresponsive actors, unavailable external parties).
+  - dimension: Outcome boundaries
+    focus: Accepted, rejected, cancelled, and degraded outcomes are clear from the actor or business perspective.
+  - dimension: Criterion verifiability
+    focus: Every stated acceptance criterion has an observable, unambiguous pass/fail signal an independent tester can verify without asking the author (no subjective adjectives, undefined terms, or hidden thresholds).
+  - dimension: Unstated behavioral assumptions
+    focus: Scenarios do not rely on hidden domain behavior that a cold reader cannot infer.
+calibration:
+  - keep: Intent defines approval, but does not state the desired domain outcome when an approver never responds.
+    drop: Specify timeout duration in milliseconds, dead-letter queue behavior, and retry backoff.
+  - keep: Unclear whether an actor can submit a second request while an earlier one is still under review.
+    drop: Add idempotency key handling and database unique constraints for duplicate POST requests.
+  - keep: Acceptance criterion states 'errors are handled gracefully and the workflow feels fast' without defining an observable pass/fail outcome a tester can check.
+    drop: Add integration test fixtures and unit test assertions covering every HTTP error code.

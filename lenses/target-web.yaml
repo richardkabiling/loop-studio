@@ -1,0 +1,8 @@
+id: web
+name: Local Interview Web Interface
+description: Localhost interview web application (packages/web/) providing composable UI modules (basics, tools & processes, targets, change tiers, paths, profiles, loop) over the server bridge protocol.
+proportionality_note: Meta-level local developer tool running on localhost for a single user on their own machine to compose a loop file (not a hosted multi-tenant SaaS). Prioritize interview mental model, clean local agent handoff, keyboard usability, and low complexity; reject cloud/SaaS over-engineering.
+lenses:
+  - interview-experience
+  - handoff-resume-lifecycle
+  - workflow-usability-accessibility

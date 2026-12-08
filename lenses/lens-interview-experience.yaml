@@ -1,0 +1,13 @@
+id: interview-experience
+name: Interview Mental Model & Trust
+description: Checks meta-level loop clarity, question ordering and signal value, recommendation transparency, and skip-and-default ergonomics.
+mandate:
+  - dimension: Question signal value and ordering
+    focus: Every question changes concrete loop behavior, questions progress logically from high-leverage choices, and explore findings pre-fill defaults.
+  - dimension: Meta-level clarity without jargon
+    focus: Users understand how module choices shape their generated loop without seeing internal harness terminology or dead-end screens.
+  - dimension: Transparent recommendations and skip ergonomics
+    focus: Recommended defaults explain their rationale briefly, busy users can accept defaults or skip safely, and review-before-save builds trust.
+calibration:
+  - keep: Interview asks the user to pick a PR merge strategy even though no schema field or generated template changes based on the answer.
+    drop: Prefer radio buttons over a dropdown when both work cleanly.

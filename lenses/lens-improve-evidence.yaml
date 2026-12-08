@@ -1,0 +1,13 @@
+id: improve-evidence
+name: Improvement Evidence, Promotion Discipline & Simplicity
+description: Checks that harness/loop improvements cite concrete run evidence, pick the lightest effective promotion rung, avoid regressions, and prune obsolete rules.
+mandate:
+  - dimension: Observed evidence over speculation
+    focus: Every proposed rule, lint, or skill edit cites concrete run receipts, review findings, or incident records rather than hypothetical edge cases.
+  - dimension: Promotion-ladder proportionality
+    focus: Changes pick the lowest-cost effective rung (deterministic script/lint over verbose prompt prose; prune redundant rules when promoting to a check).
+  - dimension: Verification & non-regression
+    focus: Proposed harness/rubric edits include a paired before/after check or deterministic test proving the issue is caught without breaking existing workflows.
+calibration:
+  - keep: Adds 80 lines of advisory prose to AGENTS.md to prevent missing YAML IDs instead of adding a 10-line deterministic check to lint:rubrics.
+    drop: Suggests adding a dashboard server to track personal solo-dev token metrics.

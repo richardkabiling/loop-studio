@@ -1,0 +1,12 @@
+id: severity
+purpose: Priority & Safety Override — classifies defect severity from critical safety/compatibility hazards (never deferrable) down to non-blocking nits (auto-dropped).
+question: How severe is the defect or risk described by this finding?
+values:
+  - key: critical
+    description: User data loss, silent overwrite, security/localhost escape, one-way-door schema/compatibility break, parallel worktree collision or broken main state, or dead command/false claim. Never deferrable.
+  - key: major
+    description: Significant functional, contract, architectural, or verification defect that risks rework, wrong behavior, or broken workflows without a critical safety or data-loss hazard.
+  - key: minor
+    description: Real but localized or low-impact gap, edge case, or clarity defect with bounded blast radius.
+  - key: nit
+    description: Polish, wording, formatting, or minor stylistic preference with negligible impact. Never blocks phase exit or merge.

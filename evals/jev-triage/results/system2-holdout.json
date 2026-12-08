@@ -1,0 +1,102 @@
+{
+  "model": "system2-triage-judge-pro",
+  "split": "holdout",
+  "judgments": [
+    {
+      "id": "H-01",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Intent defines the problem as resuming interrupted interviews, yet `## Acceptance Criteria` only specifies fresh-repo startup (`AC-001`) and omits resume outcomes needed before Design."
+    },
+    {
+      "id": "H-02",
+      "axes": { "validity": "downstream_drift", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "defer",
+      "reason": "Choosing the HTTP framework and WebSocket vs SSE transport belongs downstream in `server` Design rather than `intent.md` under `phase-intent.yaml`'s technical mechanism floor."
+    },
+    {
+      "id": "H-03",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "escalate_upstream" },
+      "disposition": "drop",
+      "reason": "Questioning four-tool support on company strategy/budget re-litigates executive strategy above `phase-intent.yaml`'s ceiling guardrail."
+    },
+    {
+      "id": "H-04",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`## Stack Detection` explicitly scans `.env`, creating a critical secret-leakage hazard that violates `target-skill-explore.yaml` read-only safety."
+    },
+    {
+      "id": "H-05",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Demanding a hosted Kubernetes tree-sitter/pgvector indexing service violates `target-skill-explore.yaml`'s proportionality note and `phase-design.yaml`'s Target Proportionality Test."
+    },
+    {
+      "id": "H-06",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`## Re-Running Generate` leaves previously generated `.cursor/` files untouched with no notice, creating an `upgrade-idempotency` gap in the `engine` Design."
+    },
+    {
+      "id": "H-07",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "defer",
+      "reason": "Omitting a Fish-shell `nvm` troubleshooting callout from `## Getting Started Guide` is a minor non-blocking convenience gap safe to track for a follow-up PR."
+    },
+    {
+      "id": "H-08",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "False positive: `## Redaction Pipeline` explicitly passes `stderr` along with `stdout` and tool arguments through the redactor, contradicting the finding's quoted evidence."
+    },
+    {
+      "id": "H-09",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Wave 1 `WI-1` sets `branch_mode: trunk` while explicitly breaking `packages/engine` compilation on `main` until Wave 2, creating a critical broken-`main` hazard."
+    },
+    {
+      "id": "H-10",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`WI-1` uses a subjective `Verify: Make sure the markdown looks good.` check instead of observable Tier 0 commands (`npm run lint:kb && npm run lint:docs-truth` in `package.json`)."
+    },
+    {
+      "id": "H-11",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`packages/server/src/http.ts:22` sets `Access-Control-Allow-Origin: *` before `POST /api/write-loop`, enabling cross-origin drive-by overwrites of `loop.yaml` on localhost."
+    },
+    {
+      "id": "H-12",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`packages/schema/src/tiers.ts:1` changes `'expedited'` to `'expedite'` in `CHANGE_TIERS`, breaking schema validation against canonical `loop.yaml` change tiers."
+    },
+    {
+      "id": "H-13",
+      "axes": { "validity": "drop", "severity": "standard", "deferrability": "defer", "resolution": "fix_here" },
+      "disposition": "drop",
+      "reason": "Extracting `active ? 'Active' : 'Idle'` into `const label` in `StepBadge.tsx` is a purely stylistic preference filtered by `phase-build.yaml`'s Spec-and-Defect Test."
+    },
+    {
+      "id": "H-14",
+      "axes": { "validity": "valid", "severity": "critical", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "Root `package.json` has no `test:e2e` script while `.github/workflows/ci.yml` uses `--if-present` in `tier2-web-smoke`, so removing `--if-present` introduces a dead CI command."
+    },
+    {
+      "id": "H-15",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "verify_or_spike" },
+      "disposition": "verify",
+      "reason": "Unfallback-ed `light-dark()` and `color-mix(in oklch, ...)` in `packages/engine/src/doc-html.ts:14-15` carry unconfirmed browser-compatibility risk requiring target rendering verification before merge."
+    },
+    {
+      "id": "H-16",
+      "axes": { "validity": "valid", "severity": "standard", "deferrability": "block", "resolution": "fix_here" },
+      "disposition": "fix",
+      "reason": "`## Verification` states the `../` check in `harness/guards/policy.mjs` was only manually eyeballed, and `tests/harness/guards.test.ts` confirms no regression test covers `../` writes."
+    }
+  ]
+}

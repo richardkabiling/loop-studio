@@ -1,0 +1,309 @@
+schema_version: "1.0"
+harness:
+  name: loop-studio
+  repo: richardkabiling/loop-studio
+  posture: local-developer-tooling
+  approval_model: solo-maintainer
+  runtime:
+    node: ">=24.0.0"
+    language: typescript-esm
+    package_manager: npm
+  tools:
+    - agy
+    - claude
+    - cursor
+    - codex
+
+planning:
+  levels:
+    - epic # GitHub Parent Issue (type:epic)
+    - work-item # GitHub Child Issue (type:work-item)
+    - task # Markdown checklist inside Work Item
+  branching:
+    default_mode: trunk # wi/<issue-num>-<slug> -> main
+    opt_in_epic_branch: true # epic/<epic-num>-<slug> only when Plan sets branch_mode: epic
+    spec_pr_prefix: spec/
+    work_item_prefix: wi/
+    epic_prefix: epic/
+    merge_strategy: squash
+  artifacts_root: docs/sdlc
+
+model_routing:
+  tiers:
+    reasoning:
+      purpose: Intent grilling, design tradeoffs, plan decomposition, improve root-cause analysis, context-less reviews & triage judging
+    author:
+      purpose: Build implementation, tests, writing structured artifacts
+    fast:
+      purpose: Codebase exploration, doc/link lookups, mechanical transforms, routine/expedited screens
+  tool_maps:
+    agy:
+      reasoning: { model: pro }
+      author: { model: inherit }
+      fast: { model: flash }
+    claude:
+      reasoning: { model: opus, effort: high }
+      author: { model: sonnet, effort: medium }
+      fast: { model: haiku, effort: low }
+    cursor:
+      reasoning: { model: inherit }
+      author: { model: inherit }
+      fast: { model: fast }
+    codex:
+      reasoning: { model: gpt-5.4, effort: high }
+      author: { model: gpt-5.3-codex, effort: medium }
+      fast: { model: gpt-5.3-codex-spark, effort: low }
+
+context_packs:
+  root_instructions_max_bytes: 24000 # Antigravity 24 KB per-file cap; fits well within Codex 32 KiB chain cap
+  subagent_output_max_tokens: 2000
+  prefer_cli_over_mcp: true
+  cli_tools: [gh, git, npm, node]
+
+caps:
+  parallel_worktrees_max: 7
+  parallel_readonly_agents_max: 7
+  subagent_max_depth: 1
+  tier3_evals_auto_run: false
+
+gates:
+  defaults:
+    fix_attempts_per_check: 3
+    stop_on_repeat_failure: 2
+  local:
+    tier0: {}
+    tier1: {}
+    lens_review:
+      default_max_rounds: 3
+      hard_max_rounds: 7
+      extended_rounds_match: all # AND across dispositions and severities
+      extended_rounds_dispositions: [escalate, fix, verify]
+      extended_rounds_severities: [critical, major]
+      above_hard_max_requires_human_approval: true
+      required_next_round_dispositions: [fix, verify, escalate]
+      full_review_triggers:
+        dispositions: [escalate]
+        severities: [critical]
+      max_findings_per_lens: 5
+  distributed:
+    ci:
+      fix_attempts_per_check: 2
+      stop_on_repeat_failure: 2
+    pr_review:
+      human_controlled: true
+
+triage_cascade:
+  provider: typesafe-jev
+  formulation: axis-1to1 # 1:1 dynamically generated from lenses/axis-*.yaml + evidence_grounded Noul
+  dedupe_formulation: priorNoulChoice # O(N) 1-vs-earlier Noul + speculative Choice (--dedupe)
+  default_mode: cascade # cascade (primary Jev + System-2 fallback) | shadow | system2-only
+  fallback_on_missing_key_or_error: system2
+  trace_dir: .loop-studio/triage-traces # gitignored local JSONL traces for loop-improve
+  thresholds:
+    evidence_min_prob: 0.7
+    critical_max_prob: 0.3
+    choice_min_prob: 0.7
+    drop_min_prob: 0.8
+    dedupe_min_prob: 0.8
+    max_state_chars: 64000
+
+system1_guards:
+  provider: typesafe-jev
+  trace_dir: .loop-studio/guard-traces # gitignored local JSONL traces
+  tier_check:
+    script: harness/scripts/jev-tier-check.mjs
+    formulation: tierChoice + tierNouls # contrastive Choice primary + contract/security diagnostic tags
+    escalate_min_prob: 0.4
+    tag_min_prob: 0.5
+    max_state_chars: 64000
+    fallback_on_missing_key_or_error: warn
+  test_guard:
+    script: harness/scripts/jev-test-guard.mjs
+    formulation: guardChoice # 3-option contrastive Choice (safe / spec_aligned / weakened)
+    allow_max_prob: 0.35
+    block_min_prob: 0.88
+    max_state_chars: 64000
+    fallback_on_missing_key_or_error: regex_plus_warn
+
+phases:
+  intent:
+    skill: loop-intent
+    recommended_session_tier: reasoning
+    artifact: "docs/sdlc/<epic>/intent.md"
+    steps:
+      grill: required
+      write: required
+      local_gate: required
+      distributed_gate: optional # Triggered via "Approve with PR"
+    local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
+  design:
+    skill: loop-design
+    recommended_session_tier: reasoning
+    per_target: true
+    artifact: "docs/sdlc/<epic>/design/<target>.md"
+    steps:
+      grill: required
+      write: required
+      local_gate: required
+      distributed_gate: optional # Triggered via "Approve with PR"
+    local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
+  plan:
+    skill: loop-plan
+    recommended_session_tier: reasoning
+    artifact: "docs/sdlc/<epic>/plan.md"
+    steps:
+      grill: optional
+      write: required
+      local_gate: required
+      distributed_gate: optional # Triggered via "Approve with PR"
+    local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
+  build:
+    skill: loop-build
+    recommended_session_tier: author
+    per_work_item: true
+    artifact: "PR on wi/<issue-num>-<slug>"
+    steps:
+      grill: empty # Empty on standard; brief inline confirm on routine/emergency
+      write: required
+      local_gate: required
+      distributed_gate: required # Mandatory CI + PR
+    local_checks: [check:tier0, test:tier1]
+  improve:
+    skill: loop-improve
+    recommended_session_tier: reasoning
+    artifact: "docs/sdlc/improve/<id>-<slug>.md"
+    steps:
+      grill: optional
+      write: required
+      local_gate: required
+      distributed_gate: optional # Mandatory when modifying harness, lenses, or code
+    local_checks: [check:tier0]
+
+change_tiers:
+  routine:
+    risk: lower
+    urgency: can-wait
+    phases: [build]
+    grill_override: optional
+    ci_tiers: [tier0, tier1]
+  expedited:
+    risk: lower
+    urgency: urgent
+    phases: [build]
+    grill_override: optional
+    ci_tiers: [tier0, tier1]
+    label: tier:expedited
+  standard:
+    risk: higher
+    urgency: can-wait
+    phases: [intent, design, plan, build]
+    ci_tiers: [tier0, tier1, tier2]
+    label: tier:standard
+  emergency:
+    risk: higher
+    urgency: urgent
+    phases: [build]
+    grill_override: optional
+    ci_tiers: [tier0, tier1]
+    label: tier:emergency
+
+path_floors:
+  - pattern: "packages/schema/**"
+    min_tier: standard
+  - pattern: "lenses/**"
+    min_tier: standard
+  - pattern: "harness/guards/**"
+    min_tier: standard
+  - pattern: ".github/workflows/**"
+    min_tier: standard
+  - pattern: "templates/**"
+    min_tier: standard
+
+targets:
+  - id: schema
+    group: core-data
+    paths: ["packages/schema/**"]
+    tier1: "vitest run packages/schema"
+  - id: kb
+    group: core-data
+    paths: ["kb/**"]
+    tier0: ["lint:kb"]
+  - id: engine
+    group: product-core
+    paths: ["packages/engine/**"]
+    tier1: "vitest run packages/engine"
+  - id: templates
+    group: product-core
+    paths: ["templates/**"]
+    tier1: "vitest run tests/templates"
+  - id: tooling
+    group: product-core
+    paths: ["packages/tooling/**"]
+    tier1: "vitest run packages/tooling"
+  - id: server
+    group: product-ui
+    paths: ["packages/server/**"]
+    tier1: "vitest run packages/server"
+    tier2: "playwright-smoke"
+  - id: web
+    group: product-ui
+    paths: ["packages/web/**"]
+    tier1: "vitest run packages/web"
+    tier2: "playwright-smoke"
+  - id: skill-entrypoint
+    group: product-skills
+    paths: ["skills/loop-studio/**"]
+    tier0: ["lint:skills"]
+  - id: skill-explore
+    group: product-skills
+    paths: ["skills/explore/**"]
+    tier0: ["lint:skills"]
+  - id: skill-collaborate
+    group: product-skills
+    paths: ["skills/collaborate/**"]
+    tier0: ["lint:skills"]
+  - id: skill-generate
+    group: product-skills
+    paths: ["skills/generate/**"]
+    tier0: ["lint:skills"]
+  - id: skill-document
+    group: product-skills
+    paths: ["skills/document/**"]
+    tier0: ["lint:skills"]
+  - id: evals
+    group: proof
+    paths: ["fixtures/**", "evals/**"]
+    tier2: "evals-deterministic"
+    tier3: "evals-llm-manual"
+  - id: docs-public
+    group: docs
+    paths: ["README.md", "docs/getting-started.md", "docs/user-guide.md", "docs/reference.md"]
+    tier0: ["lint:docs-truth"]
+  - id: docs-contributing
+    group: docs
+    paths: ["CONTRIBUTING.md"]
+    tier0: ["lint:docs-truth"]
+  - id: harness-rubrics
+    group: repo-harness
+    paths: ["lenses/**"]
+    tier0: ["lint:rubrics"]
+    tier1: "vitest run tests/harness"
+  - id: harness-agents
+    group: repo-harness
+    paths: ["loop.yaml", "AGENTS.md", "CLAUDE.md", ".agents/skills/loop*/**", "harness/agents/**", "harness/prompts/**", "harness/templates/**"]
+    tier0: ["lint:skills", "harness:check"]
+    tier1: "vitest run tests/harness"
+  - id: harness-runtime
+    group: repo-harness
+    paths: ["harness/scripts/**", "harness/guards/**", "harness/sync/**", ".agents/hooks.json", ".claude/**", ".cursor/**", ".codex/**", "harness/generated/**"]
+    tier0: ["harness:check", "lint:biome"]
+    tier1: "vitest run tests/harness"
+  - id: harness-docs
+    group: repo-harness
+    paths: ["LOOP.html"]
+    tier0: ["lint:docs-truth"]
+  - id: repo-infra
+    group: repo-infra
+    paths: [".github/**", ".githooks/**", "scripts/**", ".gitignore", "package.json", "tsconfig.base.json", "tsconfig.json", "biome.json", "vitest.config.ts"]
+    tier0: ["lint:biome", "typecheck"]
+    tier1: "vitest run tests/harness"

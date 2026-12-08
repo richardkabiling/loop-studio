@@ -1,0 +1,13 @@
+id: local-safety-isolation
+name: Local Safety, Worktree Isolation & Retry Idempotency
+description: Checks worktree and branch containment, safe interrupted-run retries, shell safety, and explicit external side-effect boundaries.
+mandate:
+  - dimension: Worktree and branch containment
+    focus: Issue-scoped operations stay strictly inside that work item's worktree without mutating `main` or sibling worktrees.
+  - dimension: Interrupted-run recovery and retry idempotency
+    focus: Cancelled, crashed, or retried commands recover cleanly without corrupting state files or duplicating entries.
+  - dimension: Shell safety and external side-effect boundaries
+    focus: External command arguments avoid shell injection and pushes, PRs, merges, or network calls happen only at explicit gated boundaries.
+calibration:
+  - keep: Passes an issue title into an interpolated shell string or edits files directly on `main` outside the worktree.
+    drop: Reorganize internal git wrapper functions with no behavioral or safety change.

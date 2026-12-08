@@ -1,0 +1,13 @@
+id: eval-validity-fixtures
+name: Eval Validity, Assertions & Fixture Realism
+description: Checks claim-to-proof alignment, non-tautological assertions, pass-threshold rigor, diagnostic failures, and realistic planted fixture signals.
+mandate:
+  - dimension: Non-tautological proof and threshold rigor
+    focus: Every eval maps to a real product claim, includes negative/failure cases, and enforces thresholds that catch genuine breakage.
+  - dimension: Fixture realism and accurate planted ground truth
+    focus: Sample repos include realistic quirks (legacy zones, existing AI configs, polyglot files) whose planted signals match expected ground truth without bloat.
+  - dimension: Diagnostic failure output
+    focus: Failures pinpoint the exact criterion, fixture, and observed mismatch so regressions are actionable.
+calibration:
+  - keep: Assertion only checks `output.length > 0`, or fixture ground truth expects `.cursor/rules/` that the fixture never commits.
+    drop: Rename fixture directory from `node-service` to `sample-node-api`.

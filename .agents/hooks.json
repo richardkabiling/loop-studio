@@ -1,0 +1,22 @@
+{
+  "loop-studio-guards": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "^(run_command|read_file|edit_file|write_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../harness/guards/hook-adapter.mjs --tool agy"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ../harness/guards/hook-adapter.mjs --tool agy"
+      }
+    ]
+  }
+}

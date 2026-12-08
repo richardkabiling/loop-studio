@@ -1,0 +1,25 @@
+id: improve
+name: Improve
+artifact_under_review: Improvement finding record (docs/sdlc/improve/*.md) and any proposed harness, rubric, or eval change
+core_question: Is this harness or workflow change backed by concrete run evidence, proportionate to a local developer tool, and free of regressions?
+vocabulary_style: Run receipts, observed failure modes, promotion-ladder rungs, check/eval deltas, and harness file boundaries.
+max_findings: 5
+lenses:
+  - improve-evidence
+targets:
+  - harness-rubrics
+  - harness-agents
+  - harness-runtime
+  - harness-docs
+  - repo-infra
+  - evals
+guardrails:
+  ceiling:
+    - Product scope and user-facing features belong in Intent/Design/Plan/Build, not Improve.
+  floor:
+    - Speculative refactors or formatting tweaks unrelated to an observed friction, defect, or regression.
+self_filters:
+  - name: Evidence Check
+    drop_if: The reviewer's finding asks to add extra harness rules or ceremony without a concrete observed failure or recurring friction.
+  - name: Proportionality Check
+    drop_if: The reviewer's finding demands enterprise observability or heavy eval infrastructure disproportionate to a solo-maintained local developer tool.

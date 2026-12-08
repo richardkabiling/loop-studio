@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+if [ "${LOOP_PHASE:-}" = "build" ] && [ "$branch" = "main" ]; then
+  echo "[pre-push] Blocked direct push to 'main' during build phase. Use a wi/ branch and PR." >&2
+  exit 1
+fi
+
+echo "[pre-push] Running full Tier 0 check..."
+npm run check:tier0

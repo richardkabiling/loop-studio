@@ -1,0 +1,36 @@
+---
+name: loop-improve
+description: Runs the Improve phase of the Loop Studio SDLC harness (retrospective on friction/incidents/loop receipts, primary-source research before changing harness rules, promotion-ladder edits to rubrics/skills/linters/evals, local gate with improve lenses, and mandatory PR+CI when editing code or harness files).
+---
+
+# Phase 5: Improve
+
+**Recommended session tier:** `reasoning`.
+**Step profile:** `grill` (optional) → `write` (required) → `local gate` (required) → `distributed gate` (optional for notes; required when changing harness, lenses, or code).
+
+## 1. Grill (Optional)
+
+- Review recent loop receipts, `drop`/`defer` triage logs, or friction reports (compose **`retro`** skill when helpful).
+- Before changing any four-tool adapter, hook, or skill rule, run `researcher` (`/research`) against primary vendor docs to confirm best practices are current.
+- Pick the lowest effective rung on the promotion ladder (prefer a 10-line deterministic Tier 0 lint or guard over adding verbose prose to `AGENTS.md`, and prune obsolete rules).
+
+## 2. Write (Required)
+
+- Write a concise finding record under `docs/sdlc/improve/<YYYYMMDD>-<slug>.md` using `harness/templates/improve.md`.
+- If promoting the finding into a harness change (`harness-rubrics`, `harness-agents`, `harness-runtime`, `harness-docs`, `repo-infra`, or `evals`), apply the minimal edit on a `wi/` or `improve/` branch, run `npm run harness:sync` if canonical definitions changed, and add a regression test or check proving the failure is now caught.
+
+## 3. Local Gate (Required)
+
+1. **Deterministic checks first:** Run `npm run check:tier0` and `npm run test:tier1` (cap retries per `loop.yaml` `gates.defaults`: 3 attempts / 2 consecutive identical repeats). If touching skills/evals, record paired before/after evidence (keep changes only when they demonstrably help).
+2. **Context-less lens review (`gates.local.lens_review`: default 3 rounds, max 7 extended):**
+   - Assemble prompts: `node harness/scripts/lens-assemble.mjs review --phase improve [--target <harness-target>] --artifact <path> --round 1`.
+   - Run `improve-evidence` (+ target lenses if modifying a harness target) and save collected findings to `<gate-dir>/findings.json`.
+   - Run primary Jev dedupe & triage as its own command (needs network for `https://api.typesafe.ai`; falls back safely to System-2 if offline/missing key): `node harness/scripts/jev-triage.mjs --dedupe --phase improve [--target <harness-target>] --artifact <path> --findings <gate-dir>/findings.json --out <gate-dir>`.
+   - Only if `<gate-dir>/escalated-findings.json` is non-empty, run `lens-assemble.mjs judge` + context-less `triage-judge`, then merge via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json]`.
+   - Exit early on clean rounds; run `--full` after `critical`/`escalate` and `--diff` otherwise. Rounds `4–7` continue autonomously only when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`; `> 7` requires explicit human approval (`--approve-extended-rounds`).
+3. **Human local approval:** Present the loop receipt and before/after delta; ask for **Approve** / **Approve with PR** (notes only) or **Open PR** (required whenever harness, lenses, or code changed).
+
+## 4. Distributed Gate (Optional for notes / Required for harness or code edits)
+
+- For notes-only records approved locally: commit to `main` (or open a `spec/` PR on `Approve with PR`).
+- For any change to `lenses/`, `harness/`, `loop.yaml`, `AGENTS.md`, `.agents/skills/`, `.github/`, or `packages/`: open a PR via `gh pr create`, pass CI (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), and merge.

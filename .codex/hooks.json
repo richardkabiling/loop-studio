@@ -1,0 +1,23 @@
+{
+  "PreToolUse": [
+    {
+      "matcher": "Bash|Shell|Read|Edit|Write",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node harness/guards/hook-adapter.mjs --tool codex"
+        }
+      ]
+    }
+  ],
+  "Stop": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "node harness/guards/hook-adapter.mjs --tool codex"
+        }
+      ]
+    }
+  ]
+}

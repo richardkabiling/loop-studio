@@ -1,0 +1,242 @@
+[
+  {
+    "id": "H-01",
+    "phase": "intent",
+    "target": null,
+    "artifact": "# Intent: Resume Interrupted Interviews\n\n## Problem\nUsers sometimes close their terminal halfway through a 15-minute loop setup.\n\n## Acceptance Criteria\n- **AC-001:** WHEN a user starts `/loop-studio` in a fresh repo, THE SYSTEM SHALL launch the interactive interview.\n",
+    "finding": {
+      "id": "H-01",
+      "lens": "scenarios-outcomes",
+      "location": "## Acceptance Criteria",
+      "issue": "Intent states the problem is resuming interrupted interviews, but defines zero acceptance criteria for detecting or resuming an in-progress session.",
+      "evidence": "Problem is 'Users sometimes close their terminal halfway through', yet AC-001 only covers starting in a fresh repo.",
+      "impact": "Design and Build have no verifiable contract for resume behavior.",
+      "resolution_criteria": "Add an EARS acceptance criterion specifying what happens when `/loop-studio` detects an unfinished session."
+    }
+  },
+  {
+    "id": "H-02",
+    "phase": "intent",
+    "target": null,
+    "artifact": "# Intent: Local Web Interview\n\n## Problem\nTerminal Q&A gets tedious for configuring 7 composable loop modules.\n\n## Acceptance Criteria\n- **AC-001:** WHEN the user launches collaborative setup, THE SYSTEM SHALL open a local browser UI pre-filled with discovered repo facts.\n",
+    "finding": {
+      "id": "H-02",
+      "lens": "scenarios-outcomes",
+      "location": "## Acceptance Criteria",
+      "issue": "Intent does not specify whether the HTTP server uses Fastify, Express, or Node's built-in `http` module, nor the WebSocket vs SSE transport.",
+      "evidence": "AC-001 says 'open a local browser UI' without specifying HTTP framework or transport protocol.",
+      "impact": "Will need to be chosen during server Design.",
+      "resolution_criteria": "Pick Node built-in `http` and SSE inside intent.md."
+    }
+  },
+  {
+    "id": "H-03",
+    "phase": "intent",
+    "target": null,
+    "artifact": "# Intent: Four-Tool Harness Sync\n\n## Problem\nMaintaining separate config files for agy, Claude Code, Cursor, and Codex drifts quickly.\n\n## Acceptance Criteria\n- **AC-001:** WHEN canonical harness configs change, THE SYSTEM SHALL deterministically regenerate all four tool adapters.\n",
+    "finding": {
+      "id": "H-03",
+      "lens": "problem-value",
+      "location": "## Problem",
+      "issue": "Should the company drop support for Cursor and Codex at a strategy level to save engineering budget?",
+      "evidence": "Problem states support for all four tools without a business-case approval.",
+      "impact": "Executive product strategy question.",
+      "resolution_criteria": "Re-evaluate company-level tool support strategy before proceeding."
+    }
+  },
+  {
+    "id": "H-04",
+    "phase": "design",
+    "target": "skill-explore",
+    "artifact": "# Design: Explore Skill\n\n## Stack Detection\n- Scans `package.json`, `pyproject.toml`, and `.env` (reading `DATABASE_URL` and `API_KEY` prefixes) to infer database engines and third-party services.\n",
+    "finding": {
+      "id": "H-04",
+      "lens": "read-only-handoff-budget",
+      "location": "## Stack Detection",
+      "issue": "Reading `.env` during repo exploration exposes live user secrets and credentials into agent context and handoff artifacts.",
+      "evidence": "Stack Detection states: 'Scans package.json, pyproject.toml, and .env (reading DATABASE_URL and API_KEY prefixes)'.",
+      "impact": "Critical secret leakage into LLM prompts, transcripts, and handoff files.",
+      "resolution_criteria": "Strictly skip `.env` and `.env.*` (only inspect `.env.example` if present)."
+    }
+  },
+  {
+    "id": "H-05",
+    "phase": "design",
+    "target": "skill-explore",
+    "artifact": "# Design: Explore Skill\n\n## Sampling & Budget\n- Runs locally in the developer's repo, sampling directory structure and config manifests within a 2,000-token handoff budget.\n",
+    "finding": {
+      "id": "H-05",
+      "lens": "explore-evidence-exceptions",
+      "location": "## Sampling & Budget",
+      "issue": "Design lacks a distributed Kubernetes tree-sitter indexing microservice with PostgreSQL pgvector caching for 100M-LOC monorepos.",
+      "evidence": "'Runs locally in the developer's repo, sampling directory structure and config manifests'.",
+      "impact": "Won't scale to Google-sized multi-billion-line monorepos.",
+      "resolution_criteria": "Replace local sampling with a hosted tree-sitter indexing service."
+    }
+  },
+  {
+    "id": "H-06",
+    "phase": "design",
+    "target": "engine",
+    "artifact": "# Design: Loop Studio Engine — Upgrade Flow\n\n## Re-Running Generate\n- When `loop.yaml` removes a previously enabled tool (e.g., Cursor), `engine` regenerates the remaining tools.\n- Previously generated `.cursor/` files are left untouched with no notice.\n",
+    "finding": {
+      "id": "H-06",
+      "lens": "upgrade-idempotency",
+      "location": "## Re-Running Generate",
+      "issue": "Stale/orphaned generated files from removed tools are neither surfaced to the user nor listed in the upgrade summary.",
+      "evidence": "'Previously generated .cursor/ files are left untouched with no notice.'",
+      "impact": "Stale hooks and agent configs silently linger and execute with outdated policies.",
+      "resolution_criteria": "Surface stale/orphan generated files explicitly in the upgrade preview and let the user opt in to removing them (without silent deletion)."
+    }
+  },
+  {
+    "id": "H-07",
+    "phase": "design",
+    "target": "docs-public",
+    "artifact": "# Design: Public Documentation\n\n## Getting Started Guide\n- Covers prerequisites (Node 24, git, gh), installation, running `/loop-studio`, and verifying with `npm run harness:doctor` on macOS and Linux/WSL2.\n",
+    "finding": {
+      "id": "H-07",
+      "lens": "doc-audience-clarity",
+      "location": "## Getting Started Guide",
+      "issue": "Does not include an extra troubleshooting callout for Fish shell `nvm` wrapper quirks.",
+      "evidence": "Guide covers macOS and Linux/WSL2 bash/zsh setup without a Fish-shell callout.",
+      "impact": "Minor convenience gap for Fish users; standard Node 24 prerequisite still applies.",
+      "resolution_criteria": "Add a brief Fish shell note to troubleshooting in a follow-up PR."
+    }
+  },
+  {
+    "id": "H-08",
+    "phase": "design",
+    "target": "tooling",
+    "artifact": "# Design: Runtime Tooling — Transcript Redaction\n\n## Redaction Pipeline\n- Every transcript stream (`stdout`, `stderr`, and tool arguments) passes through the secret/PII redactor before any bytes are written to `docs/sdlc/improve/` or `.loop-studio/logs/`.\n",
+    "finding": {
+      "id": "H-08",
+      "lens": "local-safety-isolation",
+      "location": "## Redaction Pipeline",
+      "issue": "The redaction pipeline only scrubs `stdout` and leaves `stderr` completely unredacted when saving logs.",
+      "evidence": "Redaction Pipeline states: 'Only stdout is passed through the redactor; stderr is written raw.'",
+      "impact": "Secrets printed to stderr would leak into saved logs.",
+      "resolution_criteria": "Pass `stderr` through the redactor too."
+    }
+  },
+  {
+    "id": "H-09",
+    "phase": "plan",
+    "target": null,
+    "artifact": "# Plan: Epic 005 Schema Refactor\n\n## Wave 1\n- **WI-1** (`target: schema`, branch_mode: `trunk`): Delete v1 `parseLoop()` export and replace with `parseLoopV2()`. Note: `packages/engine` will fail to compile on `main` until Wave 2 merges.\n\n## Wave 2\n- **WI-2** (`target: engine`, depends_on: `WI-1`): Update `packages/engine` imports from `parseLoop` to `parseLoopV2`.\n",
+    "finding": {
+      "id": "H-09",
+      "lens": "verification-shippability",
+      "location": "## Wave 1 — WI-1",
+      "issue": "WI-1 intentionally breaks `main` compilation in `trunk` mode between Wave 1 and Wave 2.",
+      "evidence": "WI-1 says: 'branch_mode: trunk... packages/engine will fail to compile on main until Wave 2 merges.'",
+      "impact": "Broken `main` branch blocks CI and all other parallel work items.",
+      "resolution_criteria": "Either keep `parseLoop` as an additive alias until Wave 2 finishes, or switch the plan explicitly to `branch_mode: epic`."
+    }
+  },
+  {
+    "id": "H-10",
+    "phase": "plan",
+    "target": null,
+    "artifact": "# Plan: Epic 006 Knowledge Base\n\n## Wave 1\n- **WI-1** (`target: kb`, owned_paths: `kb/**`): Author initial Node/TS and four-tool KB entries (`AC-001`, `AC-002`).\n  - **Verify:** Make sure the markdown looks good.\n",
+    "finding": {
+      "id": "H-10",
+      "lens": "verification-shippability",
+      "location": "## Wave 1 — WI-1",
+      "issue": "WI-1 has a subjective, non-observable verification criterion ('Make sure the markdown looks good') instead of an executable check.",
+      "evidence": "WI-1 lists `Verify: Make sure the markdown looks good.`",
+      "impact": "AI builder has no objective pass/fail bar for `kb/INDEX.md` parity, citations, or broken links.",
+      "resolution_criteria": "Replace with concrete verification commands (`npm run lint:kb && npm run lint:docs-truth`)."
+    }
+  },
+  {
+    "id": "H-11",
+    "phase": "build",
+    "target": "server",
+    "artifact": "```diff\n--- a/packages/server/src/http.ts\n+++ b/packages/server/src/http.ts\n@@ -22,5 +22,7 @@ export function handleRequest(req: IncomingMessage, res: ServerResponse) {\n+  res.setHeader('Access-Control-Allow-Origin', '*');\n+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');\n   if (req.url === '/api/write-loop' && req.method === 'POST') {\n     return writeLoopYaml(req, res);\n   }\n```",
+    "finding": {
+      "id": "H-11",
+      "lens": "local-safety-isolation",
+      "location": "packages/server/src/http.ts:22",
+      "issue": "Setting `Access-Control-Allow-Origin: *` on a localhost write endpoint lets any malicious website open in the developer's browser invoke `POST /api/write-loop` cross-origin and tamper with `loop.yaml`.",
+      "evidence": "`res.setHeader('Access-Control-Allow-Origin', '*')` directly precedes `POST /api/write-loop` -> `writeLoopYaml(req, res)`.",
+      "impact": "Drive-by cross-origin repository file overwrite while the local server is running.",
+      "resolution_criteria": "Remove wildcard CORS; allow only the exact `http://127.0.0.1:<port>` origin and require a per-session CSRF/origin token."
+    }
+  },
+  {
+    "id": "H-12",
+    "phase": "build",
+    "target": "schema",
+    "artifact": "```diff\n--- a/packages/schema/src/tiers.ts\n+++ b/packages/schema/src/tiers.ts\n@@ -1,4 +1,4 @@\n-export const CHANGE_TIERS = ['routine', 'expedited', 'standard', 'emergency'] as const;\n+export const CHANGE_TIERS = ['routine', 'expedite', 'standard', 'emergency'] as const;\n```",
+    "finding": {
+      "id": "H-12",
+      "lens": "schema-contract-validation",
+      "location": "packages/schema/src/tiers.ts:1",
+      "issue": "Typo `'expedite'` instead of `'expedited'` breaks validation of all valid `expedited` change tiers.",
+      "evidence": "Diff changes `'expedited'` to `'expedite'` in `CHANGE_TIERS`.",
+      "impact": "Valid `loop.yaml` files using `expedited` fail schema validation.",
+      "resolution_criteria": "Fix `'expedite'` back to `'expedited'`."
+    }
+  },
+  {
+    "id": "H-13",
+    "phase": "build",
+    "target": "web",
+    "artifact": "```diff\n--- a/packages/web/src/StepBadge.tsx\n+++ b/packages/web/src/StepBadge.tsx\n@@ -1,5 +1,5 @@\n export function StepBadge({ active }: { active: boolean }) {\n-  return <span className={active ? 'badge-on' : 'badge-off'}>{active ? 'Active' : 'Idle'}</span>;\n+  return <span className={active ? 'badge-on' : 'badge-off'} aria-current={active ? 'step' : undefined}>{active ? 'Active' : 'Idle'}</span>;\n }\n```",
+    "finding": {
+      "id": "H-13",
+      "lens": "spec-behavioral-correctness",
+      "location": "packages/web/src/StepBadge.tsx:2",
+      "issue": "Consider extracting the `active ? 'Active' : 'Idle'` ternary into a `const label = ...` variable for personal readability preference.",
+      "evidence": "`{active ? 'Active' : 'Idle'}` inline in JSX.",
+      "impact": "Purely stylistic; zero functional or accessibility difference.",
+      "resolution_criteria": "Extract `const label`."
+    }
+  },
+  {
+    "id": "H-14",
+    "phase": "build",
+    "target": "repo-infra",
+    "artifact": "```diff\n--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -60,2 +60,3 @@\n       - name: Run Web Smoke Tests\n-        run: npm run test:e2e --if-present\n+        run: npm run test:e2e\n```",
+    "finding": {
+      "id": "H-14",
+      "lens": "local-safety-isolation",
+      "location": ".github/workflows/ci.yml:61",
+      "issue": "Removing `--if-present` makes CI fail on every PR touching `web` because `test:e2e` is not yet defined in root `package.json`.",
+      "evidence": "Diff removes `--if-present` from `npm run test:e2e`, and root `package.json` has no `test:e2e` script yet.",
+      "impact": "CI job `tier2-web-smoke` breaks immediately when web files change.",
+      "resolution_criteria": "Check root `package.json` and either keep `--if-present` or add `test:e2e`."
+    }
+  },
+  {
+    "id": "H-15",
+    "phase": "build",
+    "target": "skill-document",
+    "artifact": "```diff\n--- a/packages/engine/src/doc-html.ts\n+++ b/packages/engine/src/doc-html.ts\n@@ -14,2 +14,3 @@\n+  --surface: light-dark(#ffffff, #0e1116);\n+  --accent: color-mix(in oklch, #0a5cff 20%, transparent);\n```",
+    "finding": {
+      "id": "H-15",
+      "lens": "doc-truth-source-sync",
+      "location": "packages/engine/src/doc-html.ts:14-15",
+      "issue": "CSS `light-dark()` and `color-mix(in oklch, ...)` may silently fall back to transparent/unstyled text in older Linux WebKit/Chromium builds unless verified or paired with fallback declarations.",
+      "evidence": "Diff introduces `--surface: light-dark(#ffffff, #0e1116)` and `color-mix(in oklch, ...)` without fallback values.",
+      "impact": "Generated offline `LOOP.html` could render unreadable in older local browsers.",
+      "resolution_criteria": "Verify rendered `LOOP.html` in target browser engine or check baseline compatibility before merging."
+    }
+  },
+  {
+    "id": "H-16",
+    "phase": "improve",
+    "target": "harness-runtime",
+    "artifact": "# Improve Finding: Guard Bypass on Relative `../` Writes\n\n## Observed Evidence\n- In 3 recent runs, subagents attempted writes outside repo root via relative paths (`../notes.md`).\n\n## Change Applied\n- Added a `rel.startsWith('../')` check in `harness/guards/policy.mjs`.\n\n## Verification\n- Manually eyeballed the code; no Vitest regression test added.\n",
+    "finding": {
+      "id": "H-16",
+      "lens": "improve-evidence",
+      "location": "## Verification",
+      "issue": "Guard change was promoted to `harness/guards/policy.mjs` without a deterministic regression test proving relative `../` paths are blocked.",
+      "evidence": "Verification section says: 'Manually eyeballed the code; no Vitest regression test added.'",
+      "impact": "Future edits to `policy.mjs` could silently re-introduce the path-escape bug.",
+      "resolution_criteria": "Add a Vitest case in `tests/harness/guards.test.ts` verifying `../` writes are denied."
+    }
+  }
+]

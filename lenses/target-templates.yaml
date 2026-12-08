@@ -1,0 +1,8 @@
+id: templates
+name: Generated Loop Templates
+description: Generated loop file templates (templates/) rendering schema configs into idiomatic files for Claude Code, Cursor, Codex, and Antigravity.
+proportionality_note: Templates written into users' own repositories for Claude Code, Cursor, Codex, and Antigravity. Generated files become part of the user's daily workflow and git repo—prioritize four-tool portability, clean human readability, and faithful rendering from schema/.
+lenses:
+  - schema-contract-wiring
+  - four-tool-portability
+  - generated-clarity-token-discipline

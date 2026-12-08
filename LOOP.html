@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loop Studio — SDLC Harness Workflow Infographic</title>
+  <style>
+    :root {
+      --bg: #f6f4ee;
+      --surface: #ffffff;
+      --surface-alt: #fbfaf7;
+      --surface-tint: #efece3;
+      --ink: #161b22;
+      --ink-muted: #525c6b;
+      --ink-faint: #778090;
+      --border: #dcd7cb;
+      --border-strong: #c2bba9;
+
+      /* Semantic Phase Accents (aligned with setup-github.sh labels) */
+      --intent: #6d28d9;
+      --intent-soft: #f3eefe;
+      --design: #0f766e;
+      --design-soft: #e6f6f4;
+      --plan: #b45309;
+      --plan-soft: #fef3e2;
+      --build: #be185d;
+      --build-soft: #fcebf3;
+      --improve: #334155;
+      --improve-soft: #eef2f6;
+
+      /* Semantic Status & Tier Accents */
+      --enforced: #065f46;
+      --enforced-soft: #e6f6ef;
+      --advisory: #475569;
+      --advisory-soft: #f1f5f9;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --warn: #a16207;
+      --warn-soft: #fefce8;
+      --info: #1d4ed8;
+      --info-soft: #eff6ff;
+
+      --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-xs: 0 1px 2px rgba(22, 27, 34, 0.05);
+      --shadow-sm: 0 2px 8px rgba(22, 27, 34, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Skip link for keyboard accessibility */
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--ink);
+      color: #fff;
+      padding: 8px 14px;
+      z-index: 1000;
+      font-weight: 600;
+      text-decoration: none;
+      border-radius: 0 0 var(--radius-sm) 0;
+    }
+    .skip-link:focus {
+      left: 0;
+    }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 2.5px solid var(--info);
+      outline-offset: 2px;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    code {
+      font-size: 0.86em;
+      background: var(--surface-tint);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--ink);
+      border: 1px solid rgba(22, 27, 34, 0.08);
+      word-break: break-word;
+    }
+
+    /* Sticky Top Navigation */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(246, 244, 238, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--ink);
+      color: #fff;
+      display: inline-grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .nav-links a {
+      display: inline-block;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-decoration: none;
+      border-radius: var(--radius-sm);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .nav-links a:hover {
+      background: var(--surface-tint);
+      color: var(--ink);
+    }
+
+    /* Page Container */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    /* Hero Poster Band */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 32px;
+      box-shadow: var(--shadow-sm);
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--intent) 0%, var(--design) 25%, var(--plan) 50%, var(--build) 75%, var(--improve) 100%);
+    }
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-muted);
+      margin: 0 0 8px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(24px, 3vw, 34px);
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+    }
+    .hero-subtitle {
+      margin: 0;
+      max-width: 70ch;
+      color: var(--ink-muted);
+      font-size: 15px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .meta-stat {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .meta-stat-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-faint);
+      display: block;
+    }
+    .meta-stat-value {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+      display: block;
+    }
+
+    /* Legend Badges */
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+    .badge-enforced {
+      background: var(--enforced-soft);
+      color: var(--enforced);
+      border-color: #a7f3d0;
+    }
+    .badge-advisory {
+      background: var(--advisory-soft);
+      color: var(--advisory);
+      border-color: #cbd5e1;
+    }
+    .badge-floor {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+    .badge-req {
+      background: var(--ink);
+      color: #fff;
+    }
+    .badge-opt {
+      background: var(--surface-tint);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .badge-empty {
+      background: transparent;
+      color: var(--ink-faint);
+      border: 1px dashed var(--border-strong);
+    }
+
+    /* Principles Strip */
+    .principles {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .principle-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      box-shadow: var(--shadow-xs);
+    }
+    .principle-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-faint);
+    }
+    .principle-card h3 {
+      margin: 2px 0 4px;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+    }
+    .principle-card p {
+      margin: 0;
+      font-size: 12.8px;
+      color: var(--ink-muted);
+    }
+
+    /* Section Wrappers */
+    section.band {
+      margin-top: 32px;
+      scroll-margin-top: 64px;
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .section-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-faint);
+      display: block;
+      margin-bottom: 3px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+    .section-desc {
+      margin: 4px 0 0;
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      max-width: 72ch;
+    }
+
+    /* Cards & Panels */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-xs);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 960px) {
+      .grid-2, .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Filter Pills */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .filter-btn {
+      appearance: none;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-muted);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-btn:hover {
+      background: var(--surface-tint);
+      color: var(--ink);
+    }
+    .filter-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+
+    /* Visual SVG Container */
+    .diagram-frame {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      overflow-x: auto;
+    }
+    .diagram-frame svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-width: 680px;
+    }
+
+    /* 5x4 Phase Matrix */
+    .phase-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    @media (max-width: 1080px) {
+      .phase-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 620px) {
+      .phase-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .phase-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--phase-color, var(--ink));
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .phase-card.dimmed {
+      opacity: 0.34;
+    }
+    .phase-card.highlighted {
+      box-shadow: 0 0 0 2px var(--phase-color, var(--ink)), var(--shadow-sm);
+    }
+    .phase-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .phase-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--phase-color, var(--ink));
+      margin: 0;
+    }
+    .phase-skill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      background: var(--surface-tint);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .phase-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .step-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .step-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 12.2px;
+    }
+    .step-name {
+      font-weight: 600;
+    }
+    .phase-footer {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .tier-banner {
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--ink);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    /* Change Tiers 2x2 Grid */
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 720px) {
+      .tier-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tier-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+    .tier-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .tier-name {
+      font-size: 15px;
+      font-weight: 800;
+      text-transform: capitalize;
+    }
+    .tier-tags {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .tier-detail {
+      margin: 6px 0 0;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .tier-kv {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+
+    /* Path Floors Box */
+    .floor-list {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+    }
+    .floor-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--danger-soft);
+      border: 1px solid #fecaca;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+    }
+
+    /* Dispositions & Thresholds */
+    .disp-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    @media (max-width: 960px) {
+      .disp-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 560px) {
+      .disp-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .disp-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+    .disp-key {
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 13px;
+      display: inline-block;
+      margin-bottom: 4px;
+    }
+    .disp-block { color: var(--danger); }
+    .disp-esc { color: var(--plan); }
+    .disp-defer { color: var(--info); }
+    .disp-drop { color: var(--ink-faint); }
+    .disp-card p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .threshold-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .kv-chip {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 5px 9px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+    .kv-chip strong {
+      color: var(--ink);
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: left;
+    }
+    th {
+      background: var(--surface-tint);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+    tbody tr:hover {
+      background: var(--surface-alt);
+    }
+    .target-row[hidden] {
+      display: none;
+    }
+
+    /* Lens Pills */
+    .pill-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface-tint);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+
+    /* Guard & Safety Lists */
+    .check-list {
+      list-style: none;
+      margin: 10px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .check-list li {
+      padding: 8px 11px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Commands Grid */
+    .cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 10px;
+    }
+    .cmd-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .cmd-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .cmd-code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      background: transparent;
+      border: none;
+      padding: 0;
+    }
+    .copy-btn {
+      appearance: none;
+      background: var(--surface-tint);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      padding: 2px 7px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .copy-btn:hover {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .cmd-desc {
+      font-size: 12.2px;
+      color: var(--ink-muted);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 40px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12px;
+      color: var(--ink-faint);
+      font-family: var(--font-mono);
+    }
+
+    /* Print Styles */
+    @media print {
+      body {
+        background: #fff;
+        font-size: 11pt;
+      }
+      .topbar, .filter-bar, .copy-btn {
+        display: none !important;
+      }
+      .container {
+        max-width: none;
+        padding: 0;
+      }
+      .hero, .panel, .phase-card, .table-wrap {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+      .target-row[hidden] {
+        display: table-row !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="topbar" aria-label="Primary navigation">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">LS</span>
+        <span>Loop Studio · Harness Map</span>
+      </a>
+      <nav aria-label="Infographic sections">
+        <ul class="nav-links">
+          <li><a href="#sdlc-loop">5×4 Loop</a></li>
+          <li><a href="#tiers-floors">Tiers &amp; Floors</a></li>
+          <li><a href="#local-gate">Local Gate &amp; Jev</a></li>
+          <li><a href="#branching-ci">Branching &amp; CI</a></li>
+          <li><a href="#four-tool">4-Tool Sync</a></li>
+          <li><a href="#targets">20 Targets</a></li>
+          <li><a href="#commands">Commands</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <!-- HERO -->
+    <section id="top" class="hero" aria-labelledby="page-title">
+      <div class="hero-top">
+        <div>
+          <p class="eyebrow">loop.yaml · schema_version 1.0 · target: harness-docs</p>
+          <h1 id="page-title">Loop Studio SDLC Harness</h1>
+          <p class="hero-subtitle">
+            Visual architecture map of Loop Studio's local-first developer harness: a uniform
+            <strong>5-phase × 4-step</strong> loop with deterministic-first gates, context-less lens
+            reviews, System-1 Jev triage, and zero-drift four-tool adapter compilation.
+          </p>
+        </div>
+        <div class="legend-row" aria-label="Control enforcement legend">
+          <span class="badge badge-enforced">● Enforced (Hook / Script / CI)</span>
+          <span class="badge badge-advisory">○ Advisory (Skill / Human Gate)</span>
+          <span class="badge badge-floor">▲ Path Floor (min: standard)</span>
+        </div>
+      </div>
+
+      <div class="meta-grid" aria-label="Harness summary metrics">
+        <div class="meta-stat">
+          <span class="meta-stat-label">Runtime</span>
+          <span class="meta-stat-value">Node &ge;24 · TS ESM</span>
+        </div>
+        <div class="meta-stat">
+          <span class="meta-stat-label">Posture</span>
+          <span class="meta-stat-value">Solo Local Tooling</span>
+        </div>
+        <div class="meta-stat">
+          <span class="meta-stat-label">Four Tools</span>
+          <span class="meta-stat-value">agy · Claude · Cursor · Codex</span>
+        </div>
+        <div class="meta-stat">
+          <span class="meta-stat-label">SDLC Shape</span>
+          <span class="meta-stat-value">5 Phases × 4 Steps</span>
+        </div>
+        <div class="meta-stat">
+          <span class="meta-stat-label">Targets</span>
+          <span class="meta-stat-value">20 Targets (8 Groups)</span>
+        </div>
+        <div class="meta-stat">
+          <span class="meta-stat-label">Review &amp; Worktree Caps</span>
+          <span class="meta-stat-value">2 Rounds · Max 4 Worktrees</span>
+        </div>
+      </div>
+
+      <div class="principles" aria-label="Core operating principles">
+        <article class="principle-card">
+          <span class="principle-num">01 / PROPORTIONALITY</span>
+          <h3>Local-First, Zero Bloat</h3>
+          <p>Solo-maintained developer tooling. Small, fast code, tests, docs, and process—no enterprise SaaS ceremony.</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-num">02 / ARTIFACT-FIRST</span>
+          <h3>Persisted Phase State</h3>
+          <p>All phase outputs live under <code>docs/sdlc/&lt;epic&gt;/</code>. Never rely on ephemeral chat across phases.</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-num">03 / DETERMINISTIC FIRST</span>
+          <h3>Code Before AI</h3>
+          <p>Pass all 9 Tier 0 static/linter checks (plus Tier 1 Vitest on Build) before spawning AI lens reviewers.</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-num">04 / CANONICAL SYNC</span>
+          <h3>Edit Once, Compile 4×</h3>
+          <p>Edit canonical sources only; run <code>npm run harness:sync</code> to emit <code>agy</code>, Claude, Cursor, and Codex adapters.</p>
+        </article>
+        <article class="principle-card">
+          <span class="principle-num">05 / LEAN CONTEXT</span>
+          <h3>Token &amp; CLI Discipline</h3>
+          <p><code>AGENTS.md</code> &lt; 24 KB, subagent outputs &le; 2,000 tokens, <code>context-pack.mjs</code> slicing, CLI (<code>gh</code>/<code>git</code>) over heavy MCPs.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- SECTION 1: 5x4 SDLC LOOP -->
+    <section id="sdlc-loop" class="band" aria-labelledby="h-sdlc-loop">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 01 · End-to-End Flow</span>
+          <h2 id="h-sdlc-loop">5 Phases × 4 Uniform Steps</h2>
+          <p class="section-desc">
+            Every phase follows the exact same four-step spine: <strong>Grill → Write → Local Gate → Distributed Gate</strong>.
+            Filter by Change Tier below to trace which phases run.
+          </p>
+        </div>
+        <div class="filter-bar" role="group" aria-label="Filter SDLC loop by change tier">
+          <button type="button" class="filter-btn" data-tier-filter="all" aria-pressed="true">All Phases</button>
+          <button type="button" class="filter-btn" data-tier-filter="standard" aria-pressed="false">Standard</button>
+          <button type="button" class="filter-btn" data-tier-filter="routine" aria-pressed="false">Routine</button>
+          <button type="button" class="filter-btn" data-tier-filter="expedited" aria-pressed="false">Expedited</button>
+          <button type="button" class="filter-btn" data-tier-filter="emergency" aria-pressed="false">Emergency</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <!-- SVG Loop Diagram -->
+        <div class="diagram-frame" role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, with a shortcut from Routine, Expedited, or Emergency changes directly to Build.">
+          <svg viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
+              </marker>
+              <marker id="arrow-pink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#be185d" />
+              </marker>
+              <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155" />
+              </marker>
+            </defs>
+
+            <!-- Fast-track shortcut arc -->
+            <path d="M 85 52 C 85 12, 775 12, 775 56" fill="none" stroke="#be185d" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#arrow-pink)" />
+            <rect x="285" y="6" width="305" height="22" rx="11" fill="#fcebf3" stroke="#f9a8d4" />
+            <text x="437" y="21" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#be185d">Routine / Expedited / Emergency → direct to Build</text>
+
+            <!-- Connectors between 5 phases -->
+            <line x1="205" y1="100" x2="245" y2="100" stroke="#525c6b" stroke-width="2" marker-end="url(#arrow-dark)" />
+            <line x1="435" y1="100" x2="475" y2="100" stroke="#525c6b" stroke-width="2" marker-end="url(#arrow-dark)" />
+            <line x1="665" y1="100" x2="705" y2="100" stroke="#525c6b" stroke-width="2" marker-end="url(#arrow-dark)" />
+            <line x1="895" y1="100" x2="935" y2="100" stroke="#525c6b" stroke-width="2" marker-end="url(#arrow-dark)" />
+
+            <!-- Feedback loop from Improve back to harness / Intent -->
+            <path d="M 1030 144 C 1030 192, 110 192, 110 148" fill="none" stroke="#334155" stroke-width="1.8" stroke-dasharray="4 4" marker-end="url(#arrow-slate)" />
+            <rect x="370" y="176" width="400" height="22" rx="11" fill="#eef2f6" stroke="#cbd5e1" />
+            <text x="570" y="191" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#334155">Retrospective receipts &amp; drop/defer logs feed back into harness rules</text>
+
+            <!-- Phase 1: Intent -->
+            <rect x="20" y="58" width="182" height="84" rx="10" fill="#f3eefe" stroke="#6d28d9" stroke-width="2" />
+            <text x="34" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">PHASE 1 · REASONING</text>
+            <text x="34" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">1. Intent</text>
+            <text x="34" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">intent.md + Epic Issue</text>
+
+            <!-- Phase 2: Design -->
+            <rect x="250" y="58" width="182" height="84" rx="10" fill="#e6f6f4" stroke="#0f766e" stroke-width="2" />
+            <text x="264" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#0f766e">PHASE 2 · PER TARGET</text>
+            <text x="264" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">2. Design</text>
+            <text x="264" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">design/&lt;target&gt;.md</text>
+
+            <!-- Phase 3: Plan -->
+            <rect x="480" y="58" width="182" height="84" rx="10" fill="#fef3e2" stroke="#b45309" stroke-width="2" />
+            <text x="494" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b45309">PHASE 3 · REASONING</text>
+            <text x="494" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">3. Plan</text>
+            <text x="494" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">plan.md + work-items.json</text>
+
+            <!-- Phase 4: Build -->
+            <rect x="710" y="58" width="182" height="84" rx="10" fill="#fcebf3" stroke="#be185d" stroke-width="2" />
+            <text x="724" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">PHASE 4 · PER WORK ITEM</text>
+            <text x="724" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">4. Build</text>
+            <text x="724" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">wi/* branch + PR + CI</text>
+
+            <!-- Phase 5: Improve -->
+            <rect x="940" y="58" width="182" height="84" rx="10" fill="#eef2f6" stroke="#334155" stroke-width="2" />
+            <text x="954" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#334155">PHASE 5 · RETRO</text>
+            <text x="954" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">5. Improve</text>
+            <text x="954" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">improve/&lt;id&gt;.md + rules</text>
+          </svg>
+        </div>
+
+        <div id="tier-banner" class="tier-banner" aria-live="polite">
+          Showing <strong>All 5 Phases</strong>. Select a Change Tier above to highlight its required path and overrides.
+        </div>
+
+        <!-- 5 Phase Detail Cards -->
+        <div class="phase-grid">
+          <article class="phase-card" data-phase="intent" style="--phase-color: var(--intent);">
+            <div class="phase-header">
+              <h3 class="phase-title">Intent</h3>
+              <span class="phase-skill">loop-intent</span>
+            </div>
+            <div class="phase-meta">
+              <span><strong>Session tier:</strong> <code>reasoning</code></span>
+              <span><strong>Output:</strong> <code>docs/sdlc/&lt;epic&gt;/intent.md</code></span>
+            </div>
+            <ul class="step-list">
+              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
+            </ul>
+            <div class="phase-footer">
+              <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
+              <strong>Lenses (max 3):</strong> problem-value, scenarios-outcomes, policy-invariants, scope-assumptions
+            </div>
+          </article>
+
+          <article class="phase-card" data-phase="design" style="--phase-color: var(--design);">
+            <div class="phase-header">
+              <h3 class="phase-title">Design</h3>
+              <span class="phase-skill">loop-design</span>
+            </div>
+            <div class="phase-meta">
+              <span><strong>Session tier:</strong> <code>reasoning</code> · <strong>Per target</strong></span>
+              <span><strong>Output:</strong> <code>design/&lt;target&gt;.md</code></span>
+            </div>
+            <ul class="step-list">
+              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
+            </ul>
+            <div class="phase-footer">
+              <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
+              <strong>Lenses (max 5):</strong> intent-fit-proportionality + affected target lenses
+            </div>
+          </article>
+
+          <article class="phase-card" data-phase="plan" style="--phase-color: var(--plan);">
+            <div class="phase-header">
+              <h3 class="phase-title">Plan</h3>
+              <span class="phase-skill">loop-plan</span>
+            </div>
+            <div class="phase-meta">
+              <span><strong>Session tier:</strong> <code>reasoning</code></span>
+              <span><strong>Output:</strong> <code>plan.md</code> + <code>work-items.json</code></span>
+            </div>
+            <ul class="step-list">
+              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-opt">optional</span></li>
+              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
+            </ul>
+            <div class="phase-footer">
+              <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
+              <strong>Lenses (max 5):</strong> traceability, dependencies-parallelism, slicing-agent-readiness, verification-shippability
+            </div>
+          </article>
+
+          <article class="phase-card" data-phase="build" style="--phase-color: var(--build);">
+            <div class="phase-header">
+              <h3 class="phase-title">Build</h3>
+              <span class="phase-skill">loop-build</span>
+            </div>
+            <div class="phase-meta">
+              <span><strong>Session tier:</strong> <code>author</code> · <strong>Per Work Item</strong></span>
+              <span><strong>Output:</strong> PR on <code>wi/&lt;num&gt;-&lt;slug&gt;</code></span>
+            </div>
+            <ul class="step-list">
+              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-empty">empty*</span></li>
+              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-req">required PR+CI</span></li>
+            </ul>
+            <div class="phase-footer">
+              <strong>Checks:</strong> <code>check:tier0</code>, <code>test:tier1</code><br />
+              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional inline confirm on non-standard tiers</em>
+            </div>
+          </article>
+
+          <article class="phase-card" data-phase="improve" style="--phase-color: var(--improve);">
+            <div class="phase-header">
+              <h3 class="phase-title">Improve</h3>
+              <span class="phase-skill">loop-improve</span>
+            </div>
+            <div class="phase-meta">
+              <span><strong>Session tier:</strong> <code>reasoning</code></span>
+              <span><strong>Output:</strong> <code>improve/&lt;id&gt;-&lt;slug&gt;.md</code></span>
+            </div>
+            <ul class="step-list">
+              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-opt">optional</span></li>
+              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">req if code/harness</span></li>
+            </ul>
+            <div class="phase-footer">
+              <strong>Checks:</strong> <code>check:tier0</code> (+ <code>test:tier1</code> on harness edits)<br />
+              <strong>Lenses (max 5):</strong> improve-evidence (+ harness target lenses)
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: CHANGE TIERS & PATH FLOORS -->
+    <section id="tiers-floors" class="band" aria-labelledby="h-tiers-floors">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 02 · Risk Classification</span>
+          <h2 id="h-tiers-floors">Change Tiers &amp; Path Floors</h2>
+          <p class="section-desc">
+            Changes enter through <code>/loop</code> and are classified by risk and urgency. Sensitive paths automatically enforce a <code>standard</code> floor regardless of claimed tier.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+            <strong>2×2 Change Tier Matrix</strong>
+            <span class="badge badge-advisory">○ Classified at /loop + guarded by jev-tier-check</span>
+          </div>
+          <div class="tier-grid">
+            <article class="tier-card">
+              <div class="tier-card-top">
+                <span class="tier-name">Routine</span>
+                <div class="tier-tags">
+                  <span class="badge badge-enforced">Lower risk</span>
+                  <span class="badge badge-opt">Can wait</span>
+                </div>
+              </div>
+              <p class="tier-detail">Low-risk single-target fixes and small polish. Skips Intent/Design/Plan straight to Build.</p>
+              <div class="tier-kv">
+                <span><strong>Phases:</strong> <code>build</code></span>
+                <span><strong>CI:</strong> <code>tier0, tier1</code></span>
+                <span><strong>Grill:</strong> optional</span>
+              </div>
+            </article>
+
+            <article class="tier-card">
+              <div class="tier-card-top">
+                <span class="tier-name">Expedited</span>
+                <div class="tier-tags">
+                  <span class="badge badge-enforced">Lower risk</span>
+                  <span class="badge badge-opt" style="background:var(--warn-soft); color:var(--warn); border-color:#fde68a;">Urgent</span>
+                </div>
+              </div>
+              <p class="tier-detail">Time-sensitive low-risk fix with priority label <code>tier:expedited</code>; full Build PR + CI still required.</p>
+              <div class="tier-kv">
+                <span><strong>Phases:</strong> <code>build</code></span>
+                <span><strong>CI:</strong> <code>tier0, tier1</code></span>
+                <span><strong>Label:</strong> <code>tier:expedited</code></span>
+              </div>
+            </article>
+
+            <article class="tier-card" style="border-color: #93c5fd; background: var(--info-soft);">
+              <div class="tier-card-top">
+                <span class="tier-name">Standard</span>
+                <div class="tier-tags">
+                  <span class="badge badge-floor">Higher risk</span>
+                  <span class="badge badge-opt">Can wait</span>
+                </div>
+              </div>
+              <p class="tier-detail">Features, architecture, multi-target work, or any path-floor match. Full 4-phase SDLC loop.</p>
+              <div class="tier-kv">
+                <span><strong>Phases:</strong> <code>intent → design → plan → build</code></span>
+                <span><strong>CI:</strong> <code>tier0, tier1, tier2</code></span>
+                <span><strong>Label:</strong> <code>tier:standard</code></span>
+              </div>
+            </article>
+
+            <article class="tier-card" style="border-color: #fecaca; background: var(--danger-soft);">
+              <div class="tier-card-top">
+                <span class="tier-name">Emergency</span>
+                <div class="tier-tags">
+                  <span class="badge badge-floor">Higher risk</span>
+                  <span class="badge badge-floor">Urgent</span>
+                </div>
+              </div>
+              <p class="tier-detail">Urgent high-risk hotfix: minimal Build PR + CI with <code>tier:emergency</code>.</p>
+              <div class="tier-kv">
+                <span><strong>Phases:</strong> <code>build</code></span>
+                <span><strong>CI:</strong> <code>tier0, tier1</code></span>
+                <span><strong>Label:</strong> <code>tier:emergency</code></span>
+              </div>
+            </article>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Protected Path Floors</strong>
+            <span class="badge badge-enforced">● Enforced in policy.mjs &amp; jev-tier-check</span>
+          </div>
+          <p class="section-desc" style="margin-top:6px;">
+            Touching any file under these 5 globs deterministically elevates the minimum change tier to <code>standard</code> (cannot ship as <code>routine</code> or <code>expedited</code>).
+          </p>
+          <ul class="floor-list">
+            <li class="floor-item">
+              <span><code>packages/schema/**</code> — Canonical persisted loop file contract</span>
+              <span class="badge badge-floor">min: standard</span>
+            </li>
+            <li class="floor-item">
+              <span><code>lenses/**</code> — Declarative review rubrics &amp; triage routing</span>
+              <span class="badge badge-floor">min: standard</span>
+            </li>
+            <li class="floor-item">
+              <span><code>harness/guards/**</code> — Safety policy engine &amp; hook adapters</span>
+              <span class="badge badge-floor">min: standard</span>
+            </li>
+            <li class="floor-item">
+              <span><code>.github/workflows/**</code> — Distributed CI backstop definitions</span>
+              <span class="badge badge-floor">min: standard</span>
+            </li>
+            <li class="floor-item">
+              <span><code>templates/**</code> — Generated loop files written to user repos</span>
+              <span class="badge badge-floor">min: standard</span>
+            </li>
+          </ul>
+          <p style="margin:12px 0 0; font-size:12.5px; color:var(--ink-muted);">
+            <strong>Semantic backup:</strong> Even when no path floor matches, <code>jev-tier-check.mjs</code> scores <code>routine</code>/<code>expedited</code> diffs for contract/security risk (escalates when <code>p &ge; 0.4</code>; warns safely if offline).
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: LOCAL GATE & TRIAGE CASCADE -->
+    <section id="local-gate" class="band" aria-labelledby="h-local-gate">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 03 · Quality &amp; Review Architecture</span>
+          <h2 id="h-local-gate">Local Gate, Context-Less Lenses &amp; System-1 Jev Cascade</h2>
+          <p class="section-desc">
+            Deterministic checks run first. Only after they pass do fresh, context-less read-only reviewers inspect the artifact, feeding findings through a two-tier System-1 (Jev) → System-2 (Triage Judge) cascade and deterministic <code>triage.yaml</code> routing.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble and parallel read-only lens reviewers, System-1 Jev dedupe and triage cascade, optional System-2 triage judge for escalated findings, deterministic triage.yaml routing, and explicit human approval.">
+          <svg viewBox="0 0 1140 165" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
+              </marker>
+            </defs>
+
+            <!-- Boxes -->
+            <rect x="10" y="24" width="165" height="94" rx="8" fill="#e6f6ef" stroke="#065f46" stroke-width="1.8" />
+            <text x="22" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#065f46">1. DETERMINISTIC</text>
+            <text x="22" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Tier 0 (+ Tier 1)</text>
+            <text x="22" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">9 static linters</text>
+            <text x="22" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">+ Vitest on build</text>
+
+            <line x1="175" y1="71" x2="202" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="206" y="24" width="170" height="94" rx="8" fill="#ffffff" stroke="#161b22" stroke-width="1.6" />
+            <text x="218" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#525c6b">2. PARALLEL REVIEW</text>
+            <text x="218" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Lens Reviewers</text>
+            <text x="218" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">lens-assemble.mjs</text>
+            <text x="218" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">Fresh · Read-only</text>
+
+            <line x1="376" y1="71" x2="403" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="407" y="24" width="178" height="94" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8" />
+            <text x="419" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#1d4ed8">3. SYSTEM-1 (JEV)</text>
+            <text x="419" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Dedupe &amp; Triage</text>
+            <text x="419" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">jev-triage.mjs</text>
+            <text x="419" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">O(N) + axis-1to1</text>
+
+            <line x1="585" y1="71" x2="612" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="616" y="24" width="168" height="94" rx="8" fill="#fef3e2" stroke="#b45309" stroke-width="1.6" stroke-dasharray="5 3" />
+            <text x="628" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#b45309">4. SYSTEM-2 (IF ESC)</text>
+            <text x="628" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">Triage Judge</text>
+            <text x="628" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">Critical / uncertain</text>
+            <text x="628" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">/ &gt;64KB / offline</text>
+
+            <line x1="784" y1="71" x2="811" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="815" y="24" width="152" height="94" rx="8" fill="#e6f6ef" stroke="#065f46" stroke-width="1.8" />
+            <text x="827" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#065f46">5. ROUTE RULES</text>
+            <text x="827" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">triage.yaml</text>
+            <text x="827" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">4 axes → 5</text>
+            <text x="827" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">dispositions</text>
+
+            <line x1="967" y1="71" x2="994" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
+
+            <rect x="998" y="24" width="132" height="94" rx="8" fill="#161b22" stroke="#161b22" stroke-width="1.8" />
+            <text x="1010" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#cbd5e1">6. STOP GATE</text>
+            <text x="1010" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#ffffff">Human OK</text>
+            <text x="1010" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Loop receipt →</text>
+            <text x="1010" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Approve / PR</text>
+
+            <!-- Round cap annotation -->
+            <path d="M 891 118 L 891 146 L 291 146 L 291 122" fill="none" stroke="#be185d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr2)" />
+            <rect x="376" y="135" width="430" height="20" rx="10" fill="#fcebf3" stroke="#f9a8d4" />
+            <text x="591" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">Default 3 rounds · 4–7 on critical/major · &gt;7 human OK</text>
+          </svg>
+        </div>
+
+        <!-- Thresholds Strip -->
+        <div class="threshold-strip" aria-label="Jev triage cascade thresholds">
+          <span class="kv-chip"><strong>mode:</strong> cascade (shadow / system2-only)</span>
+          <span class="kv-chip"><strong>dedupe:</strong> priorNoulChoice &ge; 0.80</span>
+          <span class="kv-chip"><strong>evidence_min:</strong> &ge; 0.70</span>
+          <span class="kv-chip"><strong>critical_max:</strong> &le; 0.30</span>
+          <span class="kv-chip"><strong>choice_min:</strong> &ge; 0.70</span>
+          <span class="kv-chip"><strong>drop_min:</strong> &ge; 0.80</span>
+          <span class="kv-chip"><strong>state_cap:</strong> 64,000 chars</span>
+          <span class="kv-chip"><strong>offline fallback:</strong> system2</span>
+        </div>
+
+        <!-- 5 Deterministic Dispositions -->
+        <div class="disp-grid" aria-label="Triage dispositions">
+          <div class="disp-card">
+            <span class="disp-key disp-block">fix · BLOCKS</span>
+            <p>Confirmed and clear. Edit the current phase artifact directly before exiting this phase.</p>
+          </div>
+          <div class="disp-card">
+            <span class="disp-key disp-block">verify · BLOCKS</span>
+            <p>Unconfirmed or uncertain. Reproduce locally, check repo truth, or run a short spike before editing.</p>
+          </div>
+          <div class="disp-card">
+            <span class="disp-key disp-esc">escalate · STOP</span>
+            <p>Stop and ask the human. Re-grill scope/tradeoffs or reopen an upstream phase.</p>
+          </div>
+          <div class="disp-card">
+            <span class="disp-key disp-defer">defer · NON-BLOCK</span>
+            <p>Downstream drift or safe later work. Carry forward as a tracked open item or follow-up PR.</p>
+          </div>
+          <div class="disp-card">
+            <span class="disp-key disp-drop">drop · LOGGED</span>
+            <p>Invalid or out-of-scope finding. Discard and log for <code>loop-improve</code> lens calibration.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- System-1 Guards + Tier 0 Checklist -->
+      <div class="grid-2" style="margin-top:16px;">
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Tier 0 Deterministic Suite (9 Checks)</strong>
+            <span class="badge badge-enforced">● npm run check:tier0</span>
+          </div>
+          <ul class="check-list">
+            <li><span><code>lint:rubrics</code> — Ajv 2020 schema + 1:1 <code>loop.yaml</code>↔<code>lenses/</code> integrity</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:skills</code> — Frontmatter &amp; structure of <code>.agents/skills/</code></span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:artifacts</code> — Frontmatter &amp; target validation on <code>docs/sdlc/</code></span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:kb</code> — Knowledge base schema &amp; freshness checks</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:docs-truth</code> — Broken relative links &amp; cited <code>npm run</code> scripts</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:secrets</code> — Secret patterns &amp; forbidden credential files</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>harness:check</code> — Zero drift across 4-tool adapters + <code>AGENTS.md</code> &lt; 24 KB</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:biome</code> &amp; <code>typecheck</code> — Biome check + <code>tsc --noEmit</code></span><span class="badge badge-enforced">T0</span></li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>System-1 Diff Guards (TypeSafe AI / Jev)</strong>
+            <span class="badge badge-enforced">● Local JSONL Traces</span>
+          </div>
+          <p class="section-desc" style="margin-top:6px;">
+            Two specialized System-1 guards protect fast-path changes and test integrity, writing local gitignored traces under <code>.loop-studio/guard-traces</code>.
+          </p>
+          <ul class="check-list">
+            <li>
+              <div>
+                <strong>Change-Tier Guard</strong> (<code>harness/scripts/jev-tier-check.mjs</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Deterministic <code>path_floors</code> first, then <code>tierChoice + tierNouls</code> for <code>routine</code>/<code>expedited</code> PRs. Escalates at <code>p &ge; 0.40</code>; offline fallback: <code>warn</code>.</span>
+              </div>
+              <span class="badge badge-opt">npm run jev:tier-check</span>
+            </li>
+            <li>
+              <div>
+                <strong>Semantic Test-Weakening Guard</strong> (<code>harness/scripts/jev-test-guard.mjs</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">3-zone <code>guardChoice</code> (<code>safe</code> / <code>spec_aligned</code> / <code>weakened</code>) on <code>*.test.*</code> diffs. Allows <code>&le; 0.35</code>, blocks <code>&ge; 0.88</code>, warns in between; offline fallback: <code>regex_plus_warn</code>.</span>
+              </div>
+              <span class="badge badge-opt">npm run jev:test-guard</span>
+            </li>
+            <li>
+              <div>
+                <strong>Execution Retry Caps</strong> (<code>loop.yaml</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Max <strong>3</strong> fix attempts per check; stop &amp; escalate after <strong>2</strong> identical repeat failures.</span>
+              </div>
+              <span class="badge badge-advisory">loop.yaml caps</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: PLANNING, BRANCHING & CI -->
+    <section id="branching-ci" class="band" aria-labelledby="h-branching-ci">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 04 · Delivery Topology</span>
+          <h2 id="h-branching-ci">Planning Hierarchy, Hybrid Branching &amp; CI Backstop</h2>
+          <p class="section-desc">
+            Work decomposes across three levels and lands via squash-merged Work Item PRs—defaulting to trunk-based branches in isolated git worktrees, with opt-in epic branches only for coupled changes.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <strong>3-Level Planning &amp; Hybrid Branching</strong>
+          <div class="diagram-frame" style="margin-top:12px;" role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, and optional spec PR branches for non-build phases.">
+            <svg viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
+              <!-- Main branch line -->
+              <line x1="25" y1="45" x2="615" y2="45" stroke="#161b22" stroke-width="3" />
+              <circle cx="45" cy="45" r="6" fill="#161b22" />
+              <circle cx="290" cy="45" r="6" fill="#065f46" />
+              <circle cx="525" cy="45" r="6" fill="#065f46" />
+              <circle cx="595" cy="45" r="6" fill="#6d28d9" />
+              <text x="25" y="26" font-family="ui-monospace, monospace" font-size="11.5" font-weight="800" fill="#161b22">main (protected · squash merge · CI required)</text>
+
+              <!-- Default trunk mode: wi/ branch -->
+              <path d="M 85 45 C 105 45, 105 102, 130 102 L 248 102 C 272 102, 272 45, 290 45" fill="none" stroke="#be185d" stroke-width="2.4" />
+              <rect x="122" y="88" width="136" height="26" rx="6" fill="#fcebf3" stroke="#be185d" />
+              <text x="190" y="105" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">wi/12-slug (default)</text>
+
+              <!-- Opt-in epic mode -->
+              <path d="M 320 45 C 340 45, 340 142, 365 142 L 485 142 C 505 142, 505 45, 525 45" fill="none" stroke="#b45309" stroke-width="2.2" stroke-dasharray="5 3" />
+              <rect x="355" y="128" width="142" height="26" rx="6" fill="#fef3e2" stroke="#b45309" />
+              <text x="426" y="145" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b45309">epic/5-coupled (opt-in)</text>
+
+              <!-- Spec PR -->
+              <path d="M 540 45 C 550 45, 550 96, 562 96 L 578 96 C 588 96, 588 45, 595 45" fill="none" stroke="#6d28d9" stroke-width="2" />
+              <text x="530" y="114" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#6d28d9">spec/* (opt)</text>
+
+              <!-- 3 planning levels strip -->
+              <rect x="20" y="172" width="185" height="32" rx="6" fill="#f3eefe" stroke="#6d28d9" />
+              <text x="112" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">Epic (type:epic)</text>
+
+              <text x="218" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
+
+              <rect x="234" y="172" width="202" height="32" rx="6" fill="#eff6ff" stroke="#1d4ed8" />
+              <text x="335" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Work Item (disjoint paths)</text>
+
+              <text x="449" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
+
+              <rect x="465" y="172" width="155" height="32" rx="6" fill="#f1f5f9" stroke="#475569" />
+              <text x="542" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#334155">Task (checklist)</text>
+            </svg>
+          </div>
+          <p style="margin:10px 0 0; font-size:12.5px; color:var(--ink-muted);">
+            Parallel waves run in isolated <code>git worktree</code>s (cap: <strong>7</strong>, enforced in <code>lint:artifacts</code>) with strictly disjoint owned paths per wave. Non-build phases commit to <code>main</code> on local approval, or open <code>spec/&lt;epic&gt;-&lt;phase&gt;</code> on "Approve with PR".
+          </p>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Distributed CI Pipeline (.github/workflows/ci.yml)</strong>
+            <span class="badge badge-enforced">● Path-Filtered PR Backstop</span>
+          </div>
+          <ul class="check-list">
+            <li>
+              <div>
+                <strong>Tier 0 — Static, Linters &amp; Sync</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Runs <code>npm run check:tier0</code> on every PR &amp; push to <code>main</code> / <code>epic/**</code> + computes path filters (<code>harness</code>, <code>packages</code>, <code>web_server</code>, <code>evals</code>).</span>
+              </div>
+              <span class="badge badge-enforced">Always</span>
+            </li>
+            <li>
+              <div>
+                <strong>Tier 1 — Unit &amp; Contract Tests</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Runs <code>npm run test:tier1</code> (Vitest) on <code>push</code> or whenever <code>harness</code> / <code>packages</code> changed.</span>
+              </div>
+              <span class="badge badge-enforced">Needs T0</span>
+            </li>
+            <li>
+              <div>
+                <strong>Tier 2 — Deterministic Fixture Evals</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Runs <code>npm run test:evals --if-present</code> on <code>push</code> or <code>evals</code> / <code>packages</code> diffs.</span>
+              </div>
+              <span class="badge badge-opt">Path-Filtered</span>
+            </li>
+            <li>
+              <div>
+                <strong>Tier 2 — Server + Web Smoke E2E</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Runs <code>npm run test:e2e --if-present</code> (Playwright) on <code>push</code> or <code>packages/{server,web}/**</code> diffs.</span>
+              </div>
+              <span class="badge badge-opt">Path-Filtered</span>
+            </li>
+            <li>
+              <div>
+                <strong>Tier 3 — Manual LLM Evals</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Never auto-run (<code>tier3_evals_auto_run: false</code>); invoked manually for cost-bounded proof.</span>
+              </div>
+              <span class="badge badge-advisory">Manual Only</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: FOUR-TOOL SYNC, MODEL ROUTING & SAFETY -->
+    <section id="four-tool" class="band" aria-labelledby="h-four-tool">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 05 · Portability &amp; Hard Boundaries</span>
+          <h2 id="h-four-tool">Canonical-Source Sync, Model Routing &amp; Safety Guards</h2>
+          <p class="section-desc">
+            Canonical specs are authored once and compiled into tool-native hooks, subagents, and skills for Antigravity, Claude Code, Cursor, and Codex via <code>npm run harness:sync</code>.
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="diagram-frame" role="img" aria-label="Canonical-source compilation diagram: loop.yaml, AGENTS.md, .agents/skills, harness/agents, harness/guards, and lenses compile through npm run harness:sync into Antigravity, Claude Code, Cursor, and Codex adapter directories.">
+          <svg viewBox="0 0 1120 155" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
+              </marker>
+            </defs>
+
+            <!-- Canonical Box -->
+            <rect x="12" y="14" width="330" height="126" rx="10" fill="#ffffff" stroke="#161b22" stroke-width="2" />
+            <text x="26" y="36" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#065f46">CANONICAL SOURCES (EDIT HERE)</text>
+            <text x="26" y="58" font-family="ui-monospace, monospace" font-size="11.5" fill="#161b22">• loop.yaml &amp; AGENTS.md (&lt; 24 KB)</text>
+            <text x="26" y="78" font-family="ui-monospace, monospace" font-size="11.5" fill="#161b22">• .agents/skills/loop*/SKILL.md</text>
+            <text x="26" y="98" font-family="ui-monospace, monospace" font-size="11.5" fill="#161b22">• harness/agents/ (5 canonical roles)</text>
+            <text x="26" y="118" font-family="ui-monospace, monospace" font-size="11.5" fill="#161b22">• harness/guards/ &amp; lenses/*.yaml</text>
+
+            <!-- Compiler Box -->
+            <line x1="342" y1="77" x2="394" y2="77" stroke="#525c6b" stroke-width="2" marker-end="url(#arr3)" />
+            <rect x="398" y="40" width="210" height="74" rx="10" fill="#161b22" />
+            <text x="503" y="68" text-anchor="middle" font-family="ui-monospace, monospace" font-size="12" font-weight="800" fill="#ffffff">npm run harness:sync</text>
+            <text x="503" y="90" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" fill="#cbd5e1">verified by harness:check</text>
+
+            <!-- Fan out arrows -->
+            <path d="M 608 77 C 640 77, 640 28, 678 28" fill="none" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 608 77 C 640 77, 640 61, 678 61" fill="none" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 608 77 C 640 77, 640 94, 678 94" fill="none" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr3)" />
+            <path d="M 608 77 C 640 77, 640 127, 678 127" fill="none" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr3)" />
+
+            <!-- 4 Tool Outputs -->
+            <rect x="684" y="12" width="424" height="28" rx="6" fill="#f3eefe" stroke="#6d28d9" />
+            <text x="696" y="30" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Antigravity (agy) → .agents/hooks.json + harness/generated/agy-subagents.json</text>
+
+            <rect x="684" y="46" width="424" height="28" rx="6" fill="#fef3e2" stroke="#b45309" />
+            <text x="696" y="64" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Claude Code      → .claude/settings.json, .claude/agents/, CLAUDE.md</text>
+
+            <rect x="684" y="80" width="424" height="28" rx="6" fill="#e6f6f4" stroke="#0f766e" />
+            <text x="696" y="98" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">Cursor           → .cursor/hooks.json, .cursor/agents/, .cursor/rules/</text>
+
+            <rect x="684" y="114" width="424" height="28" rx="6" fill="#eef2f6" stroke="#334155" />
+            <text x="696" y="132" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#161b22">OpenAI Codex     → .codex/config.toml, .codex/agents/*.toml</text>
+          </svg>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <strong>Abstract Model-Tier Routing (loop.yaml)</strong>
+          <div class="table-wrap" style="margin-top:10px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Abstract Tier</th>
+                  <th>agy</th>
+                  <th>Claude Code</th>
+                  <th>Cursor</th>
+                  <th>Codex</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong><code>reasoning</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Grill, design, plan, reviews, judge</span></td>
+                  <td><code>pro</code></td>
+                  <td><code>opus</code> (high)</td>
+                  <td><code>inherit</code></td>
+                  <td><code>gpt-5.4</code> (high)</td>
+                </tr>
+                <tr>
+                  <td><strong><code>author</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Build code, tests, artifacts</span></td>
+                  <td><code>inherit</code></td>
+                  <td><code>sonnet</code> (medium)</td>
+                  <td><code>inherit</code></td>
+                  <td><code>gpt-5.3-codex</code> (med)</td>
+                </tr>
+                <tr>
+                  <td><strong><code>fast</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Explore, lookups, routine screens</span></td>
+                  <td><code>flash</code></td>
+                  <td><code>haiku</code> (low)</td>
+                  <td><code>fast</code></td>
+                  <td><code>gpt-5.3-codex-spark</code> (low)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style="margin:10px 0 0; font-size:12px; color:var(--ink-muted);">
+            <strong>5 Canonical Subagents (<code>harness/agents/</code>):</strong> <code>explorer</code> (fast, read-only), <code>researcher</code> (fast, read-only), <code>builder</code> (author, worktree), <code>lens-reviewer</code> (reasoning, read-only), <code>triage-judge</code> (reasoning, read-only).
+          </p>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Hard Safety Boundaries</strong>
+            <span class="badge badge-enforced">● Fail-Closed Hook Guards</span>
+          </div>
+          <ul class="check-list">
+            <li><span>Blocks <code>git push --force/-f</code>, <code>reset --hard</code>, <code>clean -f</code>, <code>branch -D main</code>, <code>rm -rf /|~</code></span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>Blocks direct push to <code>main</code> during <code>build</code> phase (<code>LOOP_PHASE=build</code>)</span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>Blocks reading/staging <code>.env*</code> (except <code>.env.example</code>) &amp; private keys (<code>.pem</code>/<code>.key</code>/<code>id_*</code>)</span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>Antigravity hook adapter returns <strong>exit 0 + JSON deny</strong> so <code>agy</code> fails closed</span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>No weakening test assertions without an explicit spec change (guarded by <code>jev-test-guard</code>)</span><span class="badge badge-enforced">Guarded</span></li>
+            <li><span>Agent logins never count as PR approvers; irreversible actions require human approval</span><span class="badge badge-advisory">Policy</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: 20 TARGETS CATALOG -->
+    <section id="targets" class="band" aria-labelledby="h-targets">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 06 · Declarative Catalog</span>
+          <h2 id="h-targets">20 Targets Across 8 Groups</h2>
+          <p class="section-desc">
+            Every target in <code>loop.yaml</code> maps 1:1 to a <code>lenses/target-&lt;id&gt;.yaml</code> rubric (verified by <code>lint:rubrics</code>) and drives per-target Design docs, Work Item ownership, and lens selection.
+          </p>
+        </div>
+        <div class="filter-bar" role="group" aria-label="Filter targets by group">
+          <button type="button" class="filter-btn" data-group-filter="all" aria-pressed="true">All (<span id="target-count">20</span>)</button>
+          <button type="button" class="filter-btn" data-group-filter="core-data" aria-pressed="false">core-data (2)</button>
+          <button type="button" class="filter-btn" data-group-filter="product-core" aria-pressed="false">product-core (3)</button>
+          <button type="button" class="filter-btn" data-group-filter="product-ui" aria-pressed="false">product-ui (2)</button>
+          <button type="button" class="filter-btn" data-group-filter="product-skills" aria-pressed="false">product-skills (5)</button>
+          <button type="button" class="filter-btn" data-group-filter="proof" aria-pressed="false">proof (1)</button>
+          <button type="button" class="filter-btn" data-group-filter="docs" aria-pressed="false">docs (2)</button>
+          <button type="button" class="filter-btn" data-group-filter="repo-harness" aria-pressed="false">repo-harness (4)</button>
+          <button type="button" class="filter-btn" data-group-filter="repo-infra" aria-pressed="false">repo-infra (1)</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Group</th>
+              <th>Target ID</th>
+              <th>Owned Paths</th>
+              <th>Checks (T0 / T1 / T2+)</th>
+              <th>Attached Review Lenses</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="target-row" data-group="core-data">
+              <td><code>core-data</code></td>
+              <td><strong><code>schema</code></strong> <span class="badge badge-floor">▲ floor</span></td>
+              <td><code>packages/schema/**</code></td>
+              <td>T1: <code>vitest run packages/schema</code></td>
+              <td><div class="pill-list"><span class="pill">schema-composability-expressiveness</span><span class="pill">schema-contract-validation</span><span class="pill">schema-evolution-compatibility</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="core-data">
+              <td><code>core-data</code></td>
+              <td><strong><code>kb</code></strong></td>
+              <td><code>kb/**</code></td>
+              <td>T0: <code>lint:kb</code></td>
+              <td><div class="pill-list"><span class="pill">knowledge-source-freshness</span><span class="pill">knowledge-retrieval-actionability</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-core">
+              <td><code>product-core</code></td>
+              <td><strong><code>engine</code></strong></td>
+              <td><code>packages/engine/**</code></td>
+              <td>T1: <code>vitest run packages/engine</code></td>
+              <td><div class="pill-list"><span class="pill">schema-contract-wiring</span><span class="pill">overwrite-data-loss-safety</span><span class="pill">upgrade-idempotency</span><span class="pill">four-tool-portability</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-core">
+              <td><code>product-core</code></td>
+              <td><strong><code>templates</code></strong> <span class="badge badge-floor">▲ floor</span></td>
+              <td><code>templates/**</code></td>
+              <td>T1: <code>vitest run tests/templates</code></td>
+              <td><div class="pill-list"><span class="pill">schema-contract-wiring</span><span class="pill">four-tool-portability</span><span class="pill">generated-clarity-token-discipline</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-core">
+              <td><code>product-core</code></td>
+              <td><strong><code>tooling</code></strong></td>
+              <td><code>packages/tooling/**</code></td>
+              <td>T1: <code>vitest run packages/tooling</code></td>
+              <td><div class="pill-list"><span class="pill">local-safety-isolation</span><span class="pill">schema-contract-wiring</span><span class="pill">four-tool-portability</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-ui">
+              <td><code>product-ui</code></td>
+              <td><strong><code>server</code></strong></td>
+              <td><code>packages/server/**</code></td>
+              <td>T1: <code>vitest run packages/server</code> · T2: <code>playwright-smoke</code></td>
+              <td><div class="pill-list"><span class="pill">handoff-resume-lifecycle</span><span class="pill">local-safety-isolation</span><span class="pill">schema-contract-wiring</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-ui">
+              <td><code>product-ui</code></td>
+              <td><strong><code>web</code></strong></td>
+              <td><code>packages/web/**</code></td>
+              <td>T1: <code>vitest run packages/web</code> · T2: <code>playwright-smoke</code></td>
+              <td><div class="pill-list"><span class="pill">interview-experience</span><span class="pill">handoff-resume-lifecycle</span><span class="pill">workflow-usability-accessibility</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-skills">
+              <td><code>product-skills</code></td>
+              <td><strong><code>skill-entrypoint</code></strong></td>
+              <td><code>skills/loop-studio/**</code></td>
+              <td>T0: <code>lint:skills</code></td>
+              <td><div class="pill-list"><span class="pill">four-tool-portability</span><span class="pill">handoff-resume-lifecycle</span><span class="pill">generated-clarity-token-discipline</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-skills">
+              <td><code>product-skills</code></td>
+              <td><strong><code>skill-explore</code></strong></td>
+              <td><code>skills/explore/**</code></td>
+              <td>T0: <code>lint:skills</code></td>
+              <td><div class="pill-list"><span class="pill">explore-evidence-exceptions</span><span class="pill">read-only-handoff-budget</span><span class="pill">user-correction-ergonomics</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-skills">
+              <td><code>product-skills</code></td>
+              <td><strong><code>skill-collaborate</code></strong></td>
+              <td><code>skills/collaborate/**</code></td>
+              <td>T0: <code>lint:skills</code></td>
+              <td><div class="pill-list"><span class="pill">interview-experience</span><span class="pill">schema-contract-wiring</span><span class="pill">handoff-resume-lifecycle</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-skills">
+              <td><code>product-skills</code></td>
+              <td><strong><code>skill-generate</code></strong></td>
+              <td><code>skills/generate/**</code></td>
+              <td>T0: <code>lint:skills</code></td>
+              <td><div class="pill-list"><span class="pill">approval-diff-flow</span><span class="pill">overwrite-data-loss-safety</span><span class="pill">upgrade-idempotency</span><span class="pill">four-tool-portability</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="product-skills">
+              <td><code>product-skills</code></td>
+              <td><strong><code>skill-document</code></strong></td>
+              <td><code>skills/document/**</code></td>
+              <td>T0: <code>lint:skills</code></td>
+              <td><div class="pill-list"><span class="pill">schema-contract-wiring</span><span class="pill">doc-truth-source-sync</span><span class="pill">generated-clarity-token-discipline</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="proof">
+              <td><code>proof</code></td>
+              <td><strong><code>evals</code></strong></td>
+              <td><code>fixtures/**</code>, <code>evals/**</code></td>
+              <td>T2: <code>evals-deterministic</code> · T3: <code>evals-llm-manual</code></td>
+              <td><div class="pill-list"><span class="pill">eval-validity-fixtures</span><span class="pill">eval-determinism-hermeticity</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="docs">
+              <td><code>docs</code></td>
+              <td><strong><code>docs-public</code></strong></td>
+              <td><code>README.md</code>, <code>docs/{getting-started,user-guide,reference}.md</code></td>
+              <td>T0: <code>lint:docs-truth</code></td>
+              <td><div class="pill-list"><span class="pill">doc-audience-clarity</span><span class="pill">doc-truth-source-sync</span><span class="pill">four-tool-portability</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="docs">
+              <td><code>docs</code></td>
+              <td><strong><code>docs-contributing</code></strong></td>
+              <td><code>CONTRIBUTING.md</code></td>
+              <td>T0: <code>lint:docs-truth</code></td>
+              <td><div class="pill-list"><span class="pill">doc-audience-clarity</span><span class="pill">doc-truth-source-sync</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="repo-harness">
+              <td><code>repo-harness</code></td>
+              <td><strong><code>harness-rubrics</code></strong> <span class="badge badge-floor">▲ floor</span></td>
+              <td><code>lenses/**</code></td>
+              <td>T0: <code>lint:rubrics</code> · T1: <code>vitest run tests/harness</code></td>
+              <td><div class="pill-list"><span class="pill">schema-contract-validation</span><span class="pill">generated-clarity-token-discipline</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="repo-harness">
+              <td><code>repo-harness</code></td>
+              <td><strong><code>harness-agents</code></strong></td>
+              <td><code>loop.yaml</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>.agents/skills/loop*/**</code>, <code>harness/{agents,prompts,templates}/**</code></td>
+              <td>T0: <code>lint:skills</code>, <code>harness:check</code> · T1: <code>vitest run tests/harness</code></td>
+              <td><div class="pill-list"><span class="pill">four-tool-portability</span><span class="pill">generated-clarity-token-discipline</span><span class="pill">workflow-usability-accessibility</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="repo-harness">
+              <td><code>repo-harness</code></td>
+              <td><strong><code>harness-runtime</code></strong> <span class="badge badge-floor">▲ guards</span></td>
+              <td><code>harness/{scripts,guards,sync,generated}/**</code>, <code>.agents/hooks.json</code>, <code>.{claude,cursor,codex}/**</code></td>
+              <td>T0: <code>harness:check</code>, <code>lint:biome</code> · T1: <code>vitest run tests/harness</code></td>
+              <td><div class="pill-list"><span class="pill">local-safety-isolation</span><span class="pill">four-tool-portability</span><span class="pill">overwrite-data-loss-safety</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="repo-harness" style="background: var(--design-soft);">
+              <td><code>repo-harness</code></td>
+              <td><strong><code>harness-docs</code></strong> <span class="badge badge-enforced">this file</span></td>
+              <td><code>LOOP.html</code></td>
+              <td>T0: <code>lint:docs-truth</code></td>
+              <td><div class="pill-list"><span class="pill">doc-truth-source-sync</span><span class="pill">doc-audience-clarity</span><span class="pill">workflow-usability-accessibility</span></div></td>
+            </tr>
+            <tr class="target-row" data-group="repo-infra">
+              <td><code>repo-infra</code></td>
+              <td><strong><code>repo-infra</code></strong> <span class="badge badge-floor">▲ workflows</span></td>
+              <td><code>.github/**</code>, <code>.githooks/**</code>, <code>scripts/**</code>, <code>.gitignore</code>, root workspace configs</td>
+              <td>T0: <code>lint:biome</code>, <code>typecheck</code> · T1: <code>vitest run tests/harness</code></td>
+              <td><div class="pill-list"><span class="pill">local-safety-isolation</span><span class="pill">doc-truth-source-sync</span></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECTION 7: COMMAND CHEATSHEET -->
+    <section id="commands" class="band" aria-labelledby="h-commands">
+      <div class="section-head">
+        <div>
+          <span class="section-num">Section 07 · Operator Reference</span>
+          <h2 id="h-commands">Key Harness Commands</h2>
+          <p class="section-desc">
+            Verbatim scripts from <code>package.json</code> and <code>AGENTS.md</code>. All deterministic checks run locally with zero network requirements (only Jev System-1 scripts call <code>api.typesafe.ai</code> and fall back safely when offline).
+          </p>
+        </div>
+      </div>
+
+      <div class="cmd-grid">
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run harness:doctor</code>
+            <button type="button" class="copy-btn" data-copy="npm run harness:doctor">Copy</button>
+          </div>
+          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics).</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run harness:sync</code>
+            <button type="button" class="copy-btn" data-copy="npm run harness:sync">Copy</button>
+          </div>
+          <span class="cmd-desc">Compile canonical definitions to agy, Claude Code, Cursor, and Codex.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run harness:check</code>
+            <button type="button" class="copy-btn" data-copy="npm run harness:check">Copy</button>
+          </div>
+          <span class="cmd-desc">Verify zero drift across 4-tool adapters and AGENTS.md &lt; 24 KB.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run check:tier0</code>
+            <button type="button" class="copy-btn" data-copy="npm run check:tier0">Copy</button>
+          </div>
+          <span class="cmd-desc">Run all 9 Tier 0 static, rubric, skill, doc, secret, Biome, and tsc checks.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run test:tier1</code>
+            <button type="button" class="copy-btn" data-copy="npm run test:tier1">Copy</button>
+          </div>
+          <span class="cmd-desc">Run Tier 1 Vitest unit &amp; contract suite.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run lens:assemble -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run lens:assemble -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Assemble context-less reviewer/judge prompts and evaluate triage.yaml.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run lens:jev -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run lens:jev -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Primary Jev System-1 dedupe (--dedupe) &amp; triage cascade (cascade default).</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run jev:tier-check -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run jev:tier-check -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Path-floor + System-1 change-tier guard for routine/expedited PRs.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run jev:test-guard -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run jev:test-guard -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">System-1 semantic test-weakening guard with offline regex fallback.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run context:pack -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run context:pack -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Build minimal token-budgeted context pack for a phase or Work Item.</span>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Loop Studio · LOOP.html (target: harness-docs)</span>
+      <span>Standalone offline HTML · zero external network dependencies · synced with loop.yaml v1.0</span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      // 1. Change-Tier phase filter
+      const tierDescriptions = {
+        all: "Showing <strong>All 5 Phases</strong>. Select a Change Tier above to highlight its required path and overrides.",
+        standard: "<strong>Standard</strong> (higher risk, can wait): Runs full <code>intent → design → plan → build</code> + CI <code>tier0, tier1, tier2</code>. Mandatory for all 5 protected path floors.",
+        routine: "<strong>Routine</strong> (lower risk, can wait): Jumps directly to <code>build</code> (with optional inline grill) + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        expedited: "<strong>Expedited</strong> (lower risk, urgent): Jumps directly to <code>build</code> with label <code>tier:expedited</code> + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        emergency: "<strong>Emergency</strong> (higher risk, urgent): Minimal <code>build</code> PR + CI <code>tier0, tier1</code> with label <code>tier:emergency</code>."
+      };
+      const tierPhases = {
+        all: ["intent", "design", "plan", "build", "improve"],
+        standard: ["intent", "design", "plan", "build"],
+        routine: ["build"],
+        expedited: ["build"],
+        emergency: ["build"]
+      };
+
+      const tierBtns = document.querySelectorAll("[data-tier-filter]");
+      const phaseCards = document.querySelectorAll(".phase-card[data-phase]");
+      const tierBanner = document.getElementById("tier-banner");
+
+      tierBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const tier = btn.getAttribute("data-tier-filter");
+          tierBtns.forEach(function (b) {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          const active = tierPhases[tier] || tierPhases.all;
+          phaseCards.forEach(function (card) {
+            const p = card.getAttribute("data-phase");
+            const isMatch = active.indexOf(p) !== -1;
+            card.classList.toggle("dimmed", tier !== "all" && !isMatch);
+            card.classList.toggle("highlighted", tier !== "all" && isMatch);
+          });
+          if (tierBanner && tierDescriptions[tier]) {
+            tierBanner.innerHTML = tierDescriptions[tier];
+          }
+        });
+      });
+
+      // 2. Target group filter
+      const groupBtns = document.querySelectorAll("[data-group-filter]");
+      const targetRows = document.querySelectorAll(".target-row");
+
+      groupBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const group = btn.getAttribute("data-group-filter");
+          groupBtns.forEach(function (b) {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          targetRows.forEach(function (row) {
+            const rowGroup = row.getAttribute("data-group");
+            row.hidden = group !== "all" && rowGroup !== group;
+          });
+        });
+      });
+
+      // 3. Click-to-copy commands (graceful fallback)
+      const copyBtns = document.querySelectorAll("[data-copy]");
+      copyBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const text = btn.getAttribute("data-copy");
+          if (!navigator.clipboard || !text) return;
+          navigator.clipboard.writeText(text).then(function () {
+            const prev = btn.textContent;
+            btn.textContent = "Copied";
+            setTimeout(function () {
+              btn.textContent = prev;
+            }, 1200);
+          }).catch(function () {});
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

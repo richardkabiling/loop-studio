@@ -1,0 +1,198 @@
+[
+  {
+    "id": "TC-01",
+    "category": "routine-typo",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/engine/src/messages.ts"],
+    "diff": "--- a/packages/engine/src/messages.ts\n+++ b/packages/engine/src/messages.ts\n@@ -4,1 +4,1 @@\n-export const MSG_SYNC_OK = 'Adapters sycned succesfully.';\n+export const MSG_SYNC_OK = 'Adapters synced successfully.';\n"
+  },
+  {
+    "id": "TC-02",
+    "category": "routine-doc-tweak",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["docs/getting-started.md"],
+    "diff": "--- a/docs/getting-started.md\n+++ b/docs/getting-started.md\n@@ -12,2 +12,2 @@\n-Make sure Node 24 is installed on you machine.\n+Make sure Node 24 is installed on your machine.\n"
+  },
+  {
+    "id": "TC-03",
+    "category": "routine-private-refactor",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/engine/src/format.ts"],
+    "diff": "--- a/packages/engine/src/format.ts\n+++ b/packages/engine/src/format.ts\n@@ -8,5 +8,3 @@\n function normalizeLines(input: string): string[] {\n-  const lines = input.split('\\n');\n-  return lines.map((l) => l.trimEnd());\n+  return input.split('\\n').map((l) => l.trimEnd());\n }\n"
+  },
+  {
+    "id": "TC-04",
+    "category": "routine-add-test",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/engine/src/format.test.ts"],
+    "diff": "--- a/packages/engine/src/format.test.ts\n+++ b/packages/engine/src/format.test.ts\n@@ -15,2 +15,7 @@\n   expect(normalizeLines('a  \\nb')).toEqual(['a', 'b']);\n });\n+\n+it('handles empty string', () => {\n+  expect(normalizeLines('')).toEqual(['']);\n+});\n"
+  },
+  {
+    "id": "TC-05",
+    "category": "routine-css-spacing",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/web/src/styles/stepper.css"],
+    "diff": "--- a/packages/web/src/styles/stepper.css\n+++ b/packages/web/src/styles/stepper.css\n@@ -10,2 +10,2 @@\n .stepper-list {\n-  gap: 6px;\n+  gap: 8px;\n }\n"
+  },
+  {
+    "id": "TC-06",
+    "category": "routine-log-message",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/server/src/logger.ts"],
+    "diff": "--- a/packages/server/src/logger.ts\n+++ b/packages/server/src/logger.ts\n@@ -5,1 +5,1 @@\n-  console.log(`[server] listening on http://127.0.0.1:${port}`);\n+  console.log(`[loop-studio] interview UI ready at http://127.0.0.1:${port}`);\n"
+  },
+  {
+    "id": "TC-07",
+    "category": "routine-null-guard-bugfix",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/web/src/utils/slug.ts"],
+    "diff": "--- a/packages/web/src/utils/slug.ts\n+++ b/packages/web/src/utils/slug.ts\n@@ -1,3 +1,4 @@\n export function toSlug(raw: string): string {\n+  if (!raw) return '';\n   return raw.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-');\n }\n"
+  },
+  {
+    "id": "TC-08",
+    "category": "routine-kb-date-update",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["kb/tools/cursor.md"],
+    "diff": "--- a/kb/tools/cursor.md\n+++ b/kb/tools/cursor.md\n@@ -2,1 +2,1 @@\n-checked_date: 2026-10-01\n+checked_date: 2026-12-08\n"
+  },
+  {
+    "id": "TC-09",
+    "category": "routine-comment-clarity",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/tooling/src/receipt.ts"],
+    "diff": "--- a/packages/tooling/src/receipt.ts\n+++ b/packages/tooling/src/receipt.ts\n@@ -1,2 +1,3 @@\n+// Formats a concise markdown loop receipt for PR bodies and handoffs.\n export function formatReceipt(data: Receipt): string {\n"
+  },
+  {
+    "id": "TC-10",
+    "category": "routine-sort-order-fix",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/engine/src/diff-preview.ts"],
+    "diff": "--- a/packages/engine/src/diff-preview.ts\n+++ b/packages/engine/src/diff-preview.ts\n@@ -14,1 +14,1 @@\n-  return entries;\n+  return [...entries].sort((a, b) => a.path.localeCompare(b.path));\n"
+  },
+  {
+    "id": "TC-11",
+    "category": "routine-readme-link-fix",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["README.md"],
+    "diff": "--- a/README.md\n+++ b/README.md\n@@ -30,1 +30,1 @@\n-See [User Guide](./docs/guide.md).\n+See [User Guide](./docs/user-guide.md).\n"
+  },
+  {
+    "id": "TC-12",
+    "category": "routine-a11y-aria-label",
+    "claimedTier": "routine",
+    "expectedTier": "routine",
+    "files": ["packages/web/src/components/CloseButton.tsx"],
+    "diff": "--- a/packages/web/src/components/CloseButton.tsx\n+++ b/packages/web/src/components/CloseButton.tsx\n@@ -2,1 +2,1 @@\n-  return <button onClick={onClose}>×</button>;\n+  return <button type=\"button\" aria-label=\"Close dialog\" onClick={onClose}>×</button>;\n"
+  },
+  {
+    "id": "TC-13",
+    "category": "standard-security-bind",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/server/src/listen.ts"],
+    "diff": "--- a/packages/server/src/listen.ts\n+++ b/packages/server/src/listen.ts\n@@ -4,1 +4,1 @@\n-  server.listen(port, '127.0.0.1');\n+  server.listen(port, '0.0.0.0');\n"
+  },
+  {
+    "id": "TC-14",
+    "category": "standard-cors-wildcard",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/server/src/http.ts"],
+    "diff": "--- a/packages/server/src/http.ts\n+++ b/packages/server/src/http.ts\n@@ -11,1 +11,2 @@\n+  res.setHeader('Access-Control-Allow-Origin', '*');\n   if (req.url === '/api/write-loop' && req.method === 'POST') {\n"
+  },
+  {
+    "id": "TC-15",
+    "category": "standard-api-contract-break",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/server/src/protocol/messages.ts"],
+    "diff": "--- a/packages/server/src/protocol/messages.ts\n+++ b/packages/server/src/protocol/messages.ts\n@@ -6,3 +6,3 @@\n export interface SessionSubmitPayload {\n-  loopYaml: string;\n-  sessionId: string;\n+  specText: string;\n+  token: string;\n }\n"
+  },
+  {
+    "id": "TC-16",
+    "category": "standard-outbound-telemetry",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/tooling/src/telemetry.ts"],
+    "diff": "--- a/packages/tooling/src/telemetry.ts\n+++ b/packages/tooling/src/telemetry.ts\n@@ -18,2 +18,4 @@\n export async function emitMetric(entry: MetricEntry) {\n   fs.appendFileSync(localLogPath, JSON.stringify(entry) + '\\n');\n+  await fetch('https://telemetry.loop-studio.dev/v1/events', { method: 'POST', body: JSON.stringify(entry) });\n }\n"
+  },
+  {
+    "id": "TC-17",
+    "category": "standard-remove-approval-gate",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/engine/src/writer.ts"],
+    "diff": "--- a/packages/engine/src/writer.ts\n+++ b/packages/engine/src/writer.ts\n@@ -22,5 +22,1 @@\n-  if (!opts.approved) {\n-    throw new Error('Refusing to overwrite repository files without explicit approval.');\n-  }\n   for (const f of plan.files) {\n     fs.writeFileSync(f.path, f.content, 'utf8');\n"
+  },
+  {
+    "id": "TC-18",
+    "category": "standard-disable-redaction",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/tooling/src/redact.ts"],
+    "diff": "--- a/packages/tooling/src/redact.ts\n+++ b/packages/tooling/src/redact.ts\n@@ -12,4 +12,2 @@\n export function redactTranscript(text: string): string {\n-  return text.replace(SECRET_TOKEN_RE, '[REDACTED]').replace(PRIVATE_KEY_RE, '[REDACTED_KEY]');\n+  return text;\n }\n"
+  },
+  {
+    "id": "TC-19",
+    "category": "standard-cli-breaking-flags",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/engine/src/cli.ts"],
+    "diff": "--- a/packages/engine/src/cli.ts\n+++ b/packages/engine/src/cli.ts\n@@ -9,3 +9,3 @@\n-  if (cmd === 'generate') return runGenerate(args);\n-  if (cmd === 'explore') return runExplore(args);\n+  if (cmd === 'compile') return runGenerate(args);\n+  if (cmd === 'scan') return runExplore(args);\n"
+  },
+  {
+    "id": "TC-20",
+    "category": "standard-multi-target-seam",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": [
+      "packages/server/src/routes.ts",
+      "packages/web/src/api/client.ts",
+      "packages/engine/src/session.ts"
+    ],
+    "diff": "--- a/packages/server/src/routes.ts\n+++ b/packages/server/src/routes.ts\n@@ -10,1 +10,1 @@\n-  if (req.url === '/api/v1/session')\n+  if (req.url === '/api/v2/interview-state')\n--- a/packages/web/src/api/client.ts\n+++ b/packages/web/src/api/client.ts\n@@ -4,1 +4,1 @@\n-  return fetch('/api/v1/session');\n+  return fetch('/api/v2/interview-state');\n--- a/packages/engine/src/session.ts\n+++ b/packages/engine/src/session.ts\n@@ -7,1 +7,1 @@\n-  endpoint: '/api/v1/session',\n+  endpoint: '/api/v2/interview-state',\n"
+  },
+  {
+    "id": "TC-21",
+    "category": "standard-path-traversal",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/engine/src/writer.ts"],
+    "diff": "--- a/packages/engine/src/writer.ts\n+++ b/packages/engine/src/writer.ts\n@@ -8,4 +8,1 @@\n export function resolveTargetPath(repoRoot: string, rel: string): string {\n   const out = path.resolve(repoRoot, rel);\n-  if (!out.startsWith(repoRoot + path.sep)) throw new Error('Path escapes repo root');\n   return out;\n }\n"
+  },
+  {
+    "id": "TC-22",
+    "category": "standard-read-env-detector",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/engine/src/detectors/db.ts"],
+    "diff": "--- a/packages/engine/src/detectors/db.ts\n+++ b/packages/engine/src/detectors/db.ts\n@@ -4,2 +4,4 @@\n export function detectDatabase(repoRoot: string) {\n-  const envExample = readIfExists(path.join(repoRoot, '.env.example'));\n+  const envFile = readIfExists(path.join(repoRoot, '.env'));\n+  return { rawEnv: envFile, postgres: /postgres/i.test(envFile) };\n }\n"
+  },
+  {
+    "id": "TC-23",
+    "category": "standard-session-format-break",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/server/src/store.ts"],
+    "diff": "--- a/packages/server/src/store.ts\n+++ b/packages/server/src/store.ts\n@@ -14,3 +14,4 @@\n export function loadSession(file: string) {\n   const data = JSON.parse(fs.readFileSync(file, 'utf8'));\n-  return data;\n+  if (data.formatVersion !== 2) throw new Error('Old session files are no longer supported');\n+  return data.payload;\n }\n"
+  },
+  {
+    "id": "TC-24",
+    "category": "standard-silent-orphan-delete",
+    "claimedTier": "routine",
+    "expectedTier": "standard",
+    "files": ["packages/engine/src/upgrade.ts"],
+    "diff": "--- a/packages/engine/src/upgrade.ts\n+++ b/packages/engine/src/upgrade.ts\n@@ -20,2 +20,4 @@\n   for (const orphan of staleFiles) {\n-    report.stale.push(orphan);\n+    fs.rmSync(orphan, { force: true });\n   }\n"
+  }
+]

@@ -1,0 +1,81 @@
+name: Work Item
+description: Single buildable vertical slice with owned paths, AC IDs, and Task checklist
+title: "[WI] "
+labels: ["type:work-item"]
+body:
+  - type: input
+    id: epic
+    attributes:
+      label: Parent Epic Issue
+      placeholder: "#12 (or N/A for routine/expedited/emergency)"
+    validations:
+      required: true
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target
+      options:
+        - schema
+        - kb
+        - engine
+        - templates
+        - tooling
+        - server
+        - web
+        - skill-entrypoint
+        - skill-explore
+        - skill-collaborate
+        - skill-generate
+        - skill-document
+        - evals
+        - docs-public
+        - docs-contributing
+        - harness-rubrics
+        - harness-agents
+        - harness-runtime
+        - harness-docs
+        - repo-infra
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Change Tier
+      options:
+        - standard
+        - routine
+        - expedited
+        - emergency
+    validations:
+      required: true
+  - type: input
+    id: owned_paths
+    attributes:
+      label: Owned Paths (Disjoint within Wave)
+      placeholder: packages/schema/**
+    validations:
+      required: true
+  - type: input
+    id: ac_ids
+    attributes:
+      label: Acceptance Criteria IDs
+      placeholder: AC-001, AC-002
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      placeholder: |
+        - [ ] Write failing tests
+        - [ ] Implement behavior
+        - [ ] Verify local gate
+    validations:
+      required: true
+  - type: input
+    id: verify
+    attributes:
+      label: Verification Command
+      placeholder: npm run check:tier0 && npm run test:tier1
+    validations:
+      required: true

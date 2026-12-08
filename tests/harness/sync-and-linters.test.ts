@@ -1,0 +1,146 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildContextPack } from "../../harness/scripts/context-pack.mjs";
+import { readYaml } from "../../harness/scripts/lib.mjs";
+import { lintArtifacts } from "../../harness/scripts/lint-artifacts.mjs";
+import { lintDocsTruth } from "../../harness/scripts/lint-docs-truth.mjs";
+import { lintSecrets } from "../../harness/scripts/lint-secrets.mjs";
+import { lintSkills } from "../../harness/scripts/lint-skills.mjs";
+import { buildDesiredOutputs, syncHarness } from "../../harness/sync/sync.mjs";
+
+describe("four-tool sync, linters, context-pack, and repo-infra", () => {
+  it("compiles native adapters for agy, claude, cursor, and codex with resolved model tiers", () => {
+    const outputs = buildDesiredOutputs();
+    expect(outputs.has(".agents/hooks.json")).toBe(true);
+    expect(outputs.has("harness/generated/agy-subagents.json")).toBe(true);
+    expect(outputs.has(".claude/settings.json")).toBe(true);
+    expect(outputs.has(".claude/agents/lens-reviewer.md")).toBe(true);
+    expect(outputs.has(".cursor/hooks.json")).toBe(true);
+    expect(outputs.has(".cursor/agents/lens-reviewer.md")).toBe(true);
+    expect(outputs.has(".codex/hooks.json")).toBe(true);
+    expect(outputs.has(".codex/config.toml")).toBe(true);
+    expect(outputs.has(".codex/rules/default.rules")).toBe(true);
+    expect(outputs.has(".codex/agents/lens-reviewer.toml")).toBe(true);
+
+    const claudeReviewer = outputs.get(".claude/agents/lens-reviewer.md") || "";
+    expect(claudeReviewer).toContain("model: opus");
+    expect(claudeReviewer).toContain("tools: Read, Grep, Glob");
+
+    const agyManifest = JSON.parse(outputs.get("harness/generated/agy-subagents.json") || "{}");
+    expect(agyManifest.subagent_max_depth).toBe(1);
+    expect(agyManifest.parallel_worktrees_max).toBe(7);
+    expect(agyManifest.parallel_readonly_agents_max).toBe(7);
+    expect(agyManifest.agents["lens-reviewer"].model).toBe("pro");
+    expect(agyManifest.agents["lens-reviewer"].maxTurns).toBe(12);
+    expect(agyManifest.agents.explorer.model).toBe("flash");
+    expect(agyManifest.agents.builder.enableWriteTools).toBe(true);
+
+    const codexConfig = outputs.get(".codex/config.toml") || "";
+    expect(codexConfig).toContain("max_threads = 7");
+    expect(codexConfig).toContain("max_depth = 1");
+
+    const cursorReviewer = outputs.get(".cursor/agents/lens-reviewer.md") || "";
+    expect(cursorReviewer).toContain("Stay within 12 turns and nesting depth <= 1");
+  });
+
+  it("verifies zero sync drift and passes skill, docs-truth, and secret linters", () => {
+    const syncRes = syncHarness({ check: true });
+    expect(syncRes.errors).toEqual([]);
+    expect(syncRes.drift).toEqual([]);
+
+    expect(lintSkills().errors).toEqual([]);
+    expect(lintDocsTruth().errors).toEqual([]);
+    expect(lintSecrets().errors).toEqual([]);
+  });
+
+  it("detects cyclic DAGs, wave path collisions, wave worktree cap overflow, and unmapped AC IDs in work-items.json", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-artifacts-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, "loop.yaml"),
+        "caps:\n  parallel_worktrees_max: 2\ntargets:\n  - id: schema\n  - id: server\n",
+      );
+      const epicDir = path.join(tmp, "docs", "sdlc", "001-test");
+      fs.mkdirSync(epicDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(epicDir, "intent.md"),
+        "---\ntargets: [schema]\n---\n- **AC-001:** Must validate.\n- **AC-002:** Must serve.\n",
+      );
+      fs.writeFileSync(
+        path.join(epicDir, "work-items.json"),
+        JSON.stringify({
+          branch_mode: "trunk",
+          work_items: [
+            {
+              id: "WI-1",
+              target: "schema",
+              wave: 1,
+              depends_on: ["WI-2"],
+              owned_paths: ["packages/schema/**"],
+              ac_ids: ["AC-001"],
+            },
+            {
+              id: "WI-2",
+              target: "server",
+              wave: 1,
+              depends_on: ["WI-1"],
+              owned_paths: ["packages/schema/src/**"],
+              ac_ids: [],
+            },
+            {
+              id: "WI-3",
+              target: "server",
+              wave: 1,
+              depends_on: [],
+              owned_paths: ["packages/server/other.ts"],
+              ac_ids: [],
+            },
+          ],
+        }),
+      );
+
+      const res = lintArtifacts(tmp);
+      expect(res.errors.some((e) => e.includes("cycle"))).toBe(true);
+      expect(res.errors.some((e) => e.includes("wave 1 collision"))).toBe(true);
+      expect(res.errors.some((e) => e.includes("parallel_worktrees_max (2)"))).toBe(true);
+      expect(res.errors.some((e) => e.includes("AC-002"))).toBe(true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("builds minimal context pack with token budget estimate", () => {
+    const pack = buildContextPack({ phase: "design", target: "server" });
+    expect(pack.recommendedSessionTier).toBe("reasoning");
+    expect(pack.files.map((f) => f.path)).toContain("AGENTS.md");
+    expect(pack.files.map((f) => f.path)).toContain("lenses/target-server.yaml");
+    expect(pack.approxTokens).toBeGreaterThan(0);
+  });
+
+  it("validates GitHub CI workflow and issue templates parse cleanly", () => {
+    const ci = readYaml(".github/workflows/ci.yml");
+    expect(ci.jobs.tier0).toBeDefined();
+    expect(ci.jobs.tier1).toBeDefined();
+
+    const loop = readYaml("loop.yaml");
+    const loopTargetIds = loop.targets.map((t: { id: string }) => t.id);
+    const wi = readYaml(".github/ISSUE_TEMPLATE/work-item.yml");
+    const targetField = wi.body.find((b: { id: string }) => b.id === "target");
+    expect(targetField.attributes.options).toEqual(loopTargetIds);
+  });
+
+  it("allows local .env when gitignored but blocks unignored .env files", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-secrets-"));
+    try {
+      fs.writeFileSync(path.join(tmp, ".env"), "DUMMY=1\n");
+      expect(lintSecrets(tmp).errors.length).toBeGreaterThan(0);
+
+      fs.writeFileSync(path.join(tmp, ".gitignore"), ".env\n.env.*\n");
+      expect(lintSecrets(tmp).errors).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

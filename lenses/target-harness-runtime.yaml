@@ -1,0 +1,8 @@
+id: harness-runtime
+name: Harness Deterministic Runtime & Four-Tool Sync
+description: Internal deterministic Node 24 runtime scripts (harness/scripts/), policy guards (harness/guards/), four-tool adapter compiler (harness/sync/), and compiled tool-native outputs (.agents/hooks.json, .claude/, .cursor/, .codex/, harness/generated/).
+proportionality_note: Internal local automation supporting Loop Studio development. Prioritize fail-closed guard behavior (especially agy exit-0 JSON deny), deterministic zero-drift compilation, fast Tier 0 execution, and worktree safety over heavyweight frameworks.
+lenses:
+  - local-safety-isolation
+  - four-tool-portability
+  - overwrite-data-loss-safety

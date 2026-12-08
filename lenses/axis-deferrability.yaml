@@ -1,0 +1,8 @@
+id: deferrability
+purpose: Routing — separates issues that must be resolved before exiting this phase or merging from items safe to carry forward.
+question: Must this be resolved before leaving this phase or merging?
+values:
+  - key: block
+    description: Must be resolved now; proceeding forces downstream guesswork, rework, scope drop, or unsafe merges.
+  - key: defer
+    description: Safe to carry forward as an open item for a later phase or a follow-up PR.
