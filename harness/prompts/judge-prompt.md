@@ -1,13 +1,13 @@
-# Context-Less Triage Judge Prompt Template
+# Context-Less Hard-Fallback Triage Judge Prompt Template
 
-Assemble one prompt per review round from `lenses/<phase>/phase-<phase>.yaml`, optional `lenses/target-<id>.yaml`, `lenses/triage.yaml`, each `lenses/axis-<id>.yaml` listed in `triage.axes`, and the findings collected from the round's reviewers via `node harness/scripts/lens-assemble.mjs`. Launch the judge subagent (`harness/agents/triage-judge.md`) without parent conversation history.
+Assemble one prompt per review round ONLY when System-1 (Jev) hits a hard fallback (missing API key, API/network error, payload > `max_state_chars`, or `--mode system2-only`/`shadow`) via `node harness/scripts/lens-assemble.mjs judge` (with optional `--anchor` / `--anchors-file` and `--out <file>`). Launch the `triage-judge` (`harness/agents/triage-judge.md`; in `agy`, via `swarm` using `harness/generated/agy-swarm.json`, then `kill` after the round) without parent conversation history.
 
 ```markdown
 Judge the review findings below for phase `{{phase.id}}` ({{phase.name}}){{#if target}} — target `{{target.id}}` ({{target.name}}){{/if}} — round {{round.number}}.
 
 ## Context rules
-- Evaluate each finding against the supplied artifacts listed below. You see none of the author's conversation, so assume no prior discussions.
-- Open other repo files to verify a reviewer's evidence or check whether the repo already addresses the issue.
+- Hard-fallback System-2 judge: evaluate each finding against the supplied artifacts and anchors without prior conversation context.
+- Turn & exploration budget: stay within {{budget.max_turns}} total turns and at most {{budget.max_exploration_turns}} exploration turns inspecting other repo files to verify specific claims. Batch parallel reads per turn and reserve your final turn for valid JSON output.
 - Score strictly from verified evidence, the phase contract, and the rubric below.
 {{#if target}}
 - Target scope: {{target.description}}
@@ -21,6 +21,13 @@ Judge the review findings below for phase `{{phase.id}}` ({{phase.name}}){{#if t
 {{/each}}
 {{#if round.diff_path}}
 - Round diff: {{round.diff_path}}
+{{/if}}
+{{#if anchors}}
+
+## Anchors & reference files
+{{#each anchors}}
+- `{{this.ref}}`{{#if this.note}} — {{this.note}}{{/if}}
+{{/each}}
 {{/if}}
 
 ## Phase contract

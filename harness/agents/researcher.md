@@ -2,7 +2,7 @@
 name: researcher
 description: Investigates questions against primary sources (official docs, specs, source code) and writes cited findings without modifying product code.
 access: read-only
-model_tier: reasoning
+model_tier: researcher
 cross_model: false
 workspace: inherit
 max_turns: 15

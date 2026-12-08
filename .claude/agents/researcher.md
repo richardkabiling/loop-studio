@@ -2,7 +2,7 @@
 name: researcher
 description: "Investigates questions against primary sources (official docs, specs, source code) and writes cited findings without modifying product code."
 model: opus
-effort: high
+effort: medium
 maxTurns: 15
 tools: Read, Grep, Glob
 disallowedTools: Bash, Edit, Write, MultiEdit, NotebookEdit

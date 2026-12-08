@@ -14,5 +14,5 @@ You are a read-only codebase explorer. Inspect only the paths needed to answer t
 - Skip `.env*`, secrets, `node_modules/`, and generated output directories unless explicitly asked.
 
 ## Turn & Depth Budget
-- Stay within 10 turns and nesting depth <= 1 (do not spawn sub-subagents).
+- Stay within 10 total turns and nesting depth <= 1 (do not spawn sub-subagents).
 """

@@ -1,0 +1,85 @@
+{
+  "generated_by": "npm run harness:sync",
+  "mode": "swarm",
+  "note": "Antigravity dispatches all canonical roles via `swarm` (`action: \"add\"`). Swarm has no native write-tool stripping; read-only roles enforce read-only rules in their briefs, and review/judge workers are killed after each round for fresh context.",
+  "subagent_max_depth": 1,
+  "parallel_worktrees_max": 7,
+  "parallel_readonly_agents_max": 7,
+  "orchestrator": {
+    "tier": "orchestrator",
+    "model": "gemini-pro-orchestrator-neon"
+  },
+  "agents": {
+    "builder": {
+      "name": "builder",
+      "description": "Implements a single Work Item inside its own git worktree and owned file paths, following TDD and Tier 0-1 verification.",
+      "modelTier": "author",
+      "model": "gemini-4-hydrogen-medium",
+      "readOnly": false,
+      "workspace": "share",
+      "killAfterRound": false,
+      "maxTurns": 30,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 30 total turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "systemPromptFile": "harness/agents/builder.md"
+    },
+    "explorer": {
+      "name": "explorer",
+      "description": "Rapidly scans repository files, symbols, and conventions on a fast model and returns a concise file-cited map.",
+      "modelTier": "fast",
+      "model": "gemini-4-hydrogen-low",
+      "readOnly": true,
+      "workspace": "inherit",
+      "killAfterRound": false,
+      "maxTurns": 10,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 10 total turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "readOnlyNote": "Swarm read-only role: modify no files, run no mutating commands, and ignore unrelated worker posts on the shared board.",
+      "systemPromptFile": "harness/agents/explorer.md"
+    },
+    "lens-reviewer": {
+      "name": "lens-reviewer",
+      "description": "Reviews a phase artifact through one assigned lens without seeing the author's conversation.",
+      "modelTier": "review",
+      "model": "gemini-4-hydrogen-medium",
+      "readOnly": true,
+      "workspace": "inherit",
+      "killAfterRound": true,
+      "maxTurns": 8,
+      "maxExplorationTurns": 3,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 8 total turns (at most 3 exploration turns outside supplied artifacts and anchors) and nesting depth <= 1 (do not spawn sub-subagents).",
+      "readOnlyNote": "Swarm read-only role: modify no files, run no mutating commands, and ignore unrelated worker posts on the shared board.",
+      "systemPromptFile": "harness/agents/lens-reviewer.md"
+    },
+    "researcher": {
+      "name": "researcher",
+      "description": "Investigates questions against primary sources (official docs, specs, source code) and writes cited findings without modifying product code.",
+      "modelTier": "researcher",
+      "model": "gemini-4-neon-medium",
+      "readOnly": true,
+      "workspace": "inherit",
+      "killAfterRound": false,
+      "maxTurns": 15,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 15 total turns and nesting depth <= 1 (do not spawn sub-subagents).",
+      "readOnlyNote": "Swarm read-only role: modify no files, run no mutating commands, and ignore unrelated worker posts on the shared board.",
+      "systemPromptFile": "harness/agents/researcher.md"
+    },
+    "triage-judge": {
+      "name": "triage-judge",
+      "description": "Hard-fallback System-2 judge that scores review findings against triage axes and routing rules when Jev is unavailable, errors, or exceeds payload caps.",
+      "modelTier": "judge",
+      "model": "gemini-4-hydrogen-high",
+      "readOnly": true,
+      "workspace": "inherit",
+      "killAfterRound": true,
+      "maxTurns": 6,
+      "maxExplorationTurns": 2,
+      "maxDepth": 1,
+      "turnBudgetNote": "Stay within 6 total turns (at most 2 exploration turns outside supplied artifacts and anchors) and nesting depth <= 1 (do not spawn sub-subagents).",
+      "readOnlyNote": "Swarm read-only role: modify no files, run no mutating commands, and ignore unrelated worker posts on the shared board.",
+      "systemPromptFile": "harness/agents/triage-judge.md"
+    }
+  }
+}

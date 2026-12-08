@@ -5,8 +5,8 @@
 - **Target / Work Item:** `<target-id / WI-#>`
 - **Primary Artifact:** `<path or PR>`
 - **Deterministic Checks:** `<pass/fail + command summary>`
-- **Lens Review:** `<rounds used / 3 default (max 7 extended); reviewer model(s)>`
-- **Triage:** `<jev settled X/N (model, avg ms) | sys2 escalated Y/N | fallback: none or reason>`
+- **Lens Review:** `<rounds used / 1 default (2–4 conditional on critical/major, 5+ human gate); reviewer model(s)>`
+- **Triage:** `<jev settled X/N (model, avg ms, warnings: W) | sys2 hard-fallback: none or reason>`
   - `fix`: `<count (resolved)>`
   - `verify`: `<count (resolved)>`
   - `escalate`: `<count>`

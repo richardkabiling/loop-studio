@@ -25,9 +25,19 @@ function loadCanonicalAgents(root) {
       crossModel: Boolean(data.cross_model),
       workspace: data.workspace || "inherit",
       maxTurns: data.max_turns || 12,
+      maxExplorationTurns:
+        typeof data.max_exploration_turns === "number" ? data.max_exploration_turns : null,
       body: body.trim(),
     };
   });
+}
+
+function buildTurnBudgetNote(agent, maxDepth = 1) {
+  const exploreClause =
+    agent.maxExplorationTurns != null
+      ? ` (at most ${agent.maxExplorationTurns} exploration turns outside supplied artifacts and anchors)`
+      : "";
+  return `Stay within ${agent.maxTurns} total turns${exploreClause} and nesting depth <= ${maxDepth} (do not spawn sub-subagents).`;
 }
 
 function tomlEscapeMultiline(str) {
@@ -65,13 +75,13 @@ function renderCursorAgent(agent, toolMap, maxDepth = 1) {
     `readonly: ${agent.access === "read-only"}`,
     "---",
   ];
-  const budgetNote = `\n\n## Turn & Depth Budget\n- Stay within ${agent.maxTurns} turns and nesting depth <= ${maxDepth} (do not spawn sub-subagents).`;
+  const budgetNote = `\n\n## Turn & Depth Budget\n- ${buildTurnBudgetNote(agent, maxDepth)}`;
   return `${fm.join("\n")}\n\n${GENERATED_HEADER_HTML}\n${agent.body}${budgetNote}\n`;
 }
 
 function renderCodexAgent(agent, toolMap, maxDepth = 1) {
   const mapped = toolMap[agent.modelTier] || { model: "gpt-5.3-codex", effort: "medium" };
-  const bodyWithBudget = `${agent.body}\n\n## Turn & Depth Budget\n- Stay within ${agent.maxTurns} turns and nesting depth <= ${maxDepth} (do not spawn sub-subagents).`;
+  const bodyWithBudget = `${agent.body}\n\n## Turn & Depth Budget\n- ${buildTurnBudgetNote(agent, maxDepth)}`;
   return [
     GENERATED_HEADER_HASH.trimEnd(),
     `name = ${JSON.stringify(agent.name)}`,
@@ -91,7 +101,7 @@ export function buildDesiredOutputs(root = REPO_ROOT) {
   const maps = loop.model_routing?.tool_maps || {};
   const outputs = new Map();
 
-  // 1. Antigravity (.agents/hooks.json + runtime subagent manifest)
+  // 1. Antigravity (.agents/hooks.json + runtime swarm manifest)
   const agyHooks = {
     "loop-studio-guards": {
       enabled: true,
@@ -120,33 +130,51 @@ export function buildDesiredOutputs(root = REPO_ROOT) {
   const maxThreads =
     loop.caps?.parallel_readonly_agents_max ?? loop.caps?.parallel_worktrees_max ?? 7;
 
-  const agySubagents = {
+  const agySwarm = {
     generated_by: "npm run harness:sync",
-    note: "Antigravity discovers subagents at runtime via define_subagent / invoke_subagent. Phase skills read these canonical role configs.",
+    mode: "swarm",
+    note: 'Antigravity dispatches all canonical roles via `swarm` (`action: "add"`). Swarm has no native write-tool stripping; read-only roles enforce read-only rules in their briefs, and review/judge workers are killed after each round for fresh context.',
     subagent_max_depth: maxDepth,
     parallel_worktrees_max: loop.caps?.parallel_worktrees_max ?? 7,
     parallel_readonly_agents_max: maxThreads,
+    orchestrator: {
+      tier: "orchestrator",
+      model: maps.agy?.orchestrator?.model || "gemini-pro-orchestrator-neon",
+    },
     agents: Object.fromEntries(
       agents.map((a) => {
-        const mapped = maps.agy?.[a.modelTier] || { model: "inherit" };
+        const mapped = maps.agy?.[a.modelTier] || { model: "gemini-4-hydrogen-medium" };
+        const readOnly = a.access === "read-only";
+        const killAfterRound = a.name === "lens-reviewer" || a.name === "triage-judge";
         return [
           a.name,
           {
             name: a.name,
             description: a.description,
+            modelTier: a.modelTier,
             model: mapped.model,
-            enableWriteTools: a.access !== "read-only",
+            readOnly,
             workspace: a.workspace === "worktree" ? "share" : "inherit",
+            killAfterRound,
             maxTurns: a.maxTurns,
+            ...(a.maxExplorationTurns != null
+              ? { maxExplorationTurns: a.maxExplorationTurns }
+              : {}),
             maxDepth,
-            turnBudgetNote: `Stay within ${a.maxTurns} turns and nesting depth <= ${maxDepth} (do not spawn sub-subagents).`,
+            turnBudgetNote: buildTurnBudgetNote(a, maxDepth),
+            ...(readOnly
+              ? {
+                  readOnlyNote:
+                    "Swarm read-only role: modify no files, run no mutating commands, and ignore unrelated worker posts on the shared board.",
+                }
+              : {}),
             systemPromptFile: `harness/agents/${a.file}`,
           },
         ];
       }),
     ),
   };
-  outputs.set("harness/generated/agy-subagents.json", `${JSON.stringify(agySubagents, null, 2)}\n`);
+  outputs.set("harness/generated/agy-swarm.json", `${JSON.stringify(agySwarm, null, 2)}\n`);
 
   // 2. Claude Code (.claude/agents/*.md + .claude/settings.json)
   for (const agent of agents) {
@@ -309,6 +337,18 @@ export function syncHarness({ check = false, root = REPO_ROOT } = {}) {
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, content, "utf8");
       }
+    }
+  }
+
+  // Remove obsolete agy-subagents.json if present (replaced by agy-swarm.json)
+  const obsoleteAgyManifest = path.join(root, "harness", "generated", "agy-subagents.json");
+  if (fs.existsSync(obsoleteAgyManifest)) {
+    if (check) {
+      drift.push(
+        "harness/generated/agy-subagents.json (obsolete; remove via npm run harness:sync)",
+      );
+    } else {
+      fs.rmSync(obsoleteAgyManifest, { force: true });
     }
   }
 

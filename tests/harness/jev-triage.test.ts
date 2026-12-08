@@ -89,13 +89,15 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     expect(questions.evidence_grounded.instructions).toContain("supporting_artifacts");
   });
 
-  it("enforces asymmetric 0.80 floor for auto-drop and nit while settling clear 4-level severities", () => {
+  it("settles 100% of Jev answers via direct argmax while emitting non-blocking confidence/grounding warnings", () => {
     const fix = decideTriageFromJev(makeAnswers());
     expect(fix.status).toBe("settled");
     expect(fix.disposition).toBe("fix");
     expect(fix.axes?.severity).toBe("major");
+    expect(fix.warnings).toEqual([]);
+    expect(fix.escalationReasons).toEqual([]);
 
-    // Borderline nit (0.74 < 0.80) escalates to System-2
+    // Borderline nit (0.74 < 0.80) settles via argmax with non-blocking warning (no System-2 escalation)
     const borderlineNit = decideTriageFromJev(
       makeAnswers({
         axis_severity: {
@@ -106,10 +108,12 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
         },
       }),
     );
-    expect(borderlineNit.status).toBe("escalate_system2");
-    expect(borderlineNit.escalationReasons[0]).toContain("< 0.8");
+    expect(borderlineNit.status).toBe("settled");
+    expect(borderlineNit.disposition).toBe("drop");
+    expect(borderlineNit.escalationReasons).toEqual([]);
+    expect(borderlineNit.warnings[0]).toContain("< 0.8");
 
-    // Decisive nit (0.91 >= 0.80) auto-drops without blocking
+    // Decisive nit (0.91 >= 0.80) auto-drops cleanly with zero warnings
     const clearNit = decideTriageFromJev(
       makeAnswers({
         axis_severity: {
@@ -123,8 +127,9 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     expect(clearNit.status).toBe("settled");
     expect(clearNit.disposition).toBe("drop");
     expect(clearNit.axes?.severity).toBe("nit");
+    expect(clearNit.warnings).toEqual([]);
 
-    // Borderline drop (0.74 < 0.80) escalates to System-2 (prevents T-12 style false drop)
+    // Borderline drop (0.74 < 0.80) settles via argmax with warning (no System-2 escalation)
     const borderlineDrop = decideTriageFromJev(
       makeAnswers({
         axis_validity: {
@@ -135,24 +140,11 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
         },
       }),
     );
-    expect(borderlineDrop.status).toBe("escalate_system2");
-    expect(borderlineDrop.escalationReasons[0]).toContain("< 0.8");
+    expect(borderlineDrop.status).toBe("settled");
+    expect(borderlineDrop.disposition).toBe("drop");
+    expect(borderlineDrop.warnings[0]).toContain("< 0.8");
 
-    // Decisive drop (0.95 >= 0.80) settles cleanly
-    const clearDrop = decideTriageFromJev(
-      makeAnswers({
-        axis_validity: {
-          type: "choice",
-          choice: "drop",
-          confidence: 0.95,
-          probabilities: { valid: 0.03, downstream_drift: 0.02, drop: 0.95 },
-        },
-      }),
-    );
-    expect(clearDrop.status).toBe("settled");
-    expect(clearDrop.disposition).toBe("drop");
-
-    // Downstream drift settles at >= 0.70
+    // Downstream drift settles cleanly to defer
     const downstream = decideTriageFromJev(
       makeAnswers({
         axis_validity: {
@@ -165,55 +157,59 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     );
     expect(downstream.status).toBe("settled");
     expect(downstream.disposition).toBe("defer");
+    expect(downstream.warnings).toEqual([]);
   });
 
-  it("escalates on ungrounded evidence, critical severity, or uncertain axis choices", () => {
-    expect(
-      decideTriageFromJev(makeAnswers({ evidence_grounded: { type: "noul", noul: 0.35 } })).status,
-    ).toBe("escalate_system2");
+  it("logs warnings instead of escalating on ungrounded evidence, critical severity, or uncertain axis choices", () => {
+    const ungrounded = decideTriageFromJev(
+      makeAnswers({ evidence_grounded: { type: "noul", noul: 0.35 } }),
+    );
+    expect(ungrounded.status).toBe("settled");
+    expect(ungrounded.warnings.some((w) => w.includes("evidence_grounded"))).toBe(true);
 
-    expect(
-      decideTriageFromJev(
-        makeAnswers({
-          axis_severity: {
-            type: "choice",
-            choice: "major",
-            confidence: 0.58,
-            probabilities: { critical: 0.42, major: 0.58, minor: 0, nit: 0 },
-          },
-        }),
-      ).status,
-    ).toBe("escalate_system2");
+    const elevatedCrit = decideTriageFromJev(
+      makeAnswers({
+        axis_severity: {
+          type: "choice",
+          choice: "major",
+          confidence: 0.58,
+          probabilities: { critical: 0.42, major: 0.58, minor: 0, nit: 0 },
+        },
+      }),
+    );
+    expect(elevatedCrit.status).toBe("settled");
+    expect(elevatedCrit.axes?.severity).toBe("major");
+    expect(elevatedCrit.warnings.some((w) => w.includes("axis_severity.critical"))).toBe(true);
 
-    // Uncertain major vs minor (< 0.70) escalates to System-2
-    expect(
-      decideTriageFromJev(
-        makeAnswers({
-          axis_severity: {
-            type: "choice",
-            choice: "major",
-            confidence: 0.55,
-            probabilities: { critical: 0.02, major: 0.55, minor: 0.41, nit: 0.02 },
-          },
-        }),
-      ).status,
-    ).toBe("escalate_system2");
+    const uncertainMajor = decideTriageFromJev(
+      makeAnswers({
+        axis_severity: {
+          type: "choice",
+          choice: "major",
+          confidence: 0.55,
+          probabilities: { critical: 0.02, major: 0.55, minor: 0.41, nit: 0.02 },
+        },
+      }),
+    );
+    expect(uncertainMajor.status).toBe("settled");
+    expect(uncertainMajor.warnings.some((w) => w.includes("axis_severity.major"))).toBe(true);
 
-    expect(
-      decideTriageFromJev(
-        makeAnswers({
-          axis_resolution: {
-            type: "choice",
-            choice: "fix_here",
-            confidence: 0.52,
-            probabilities: { fix_here: 0.52, verify_or_spike: 0.44, escalate_upstream: 0.04 },
-          },
-        }),
-      ).status,
-    ).toBe("escalate_system2");
+    const uncertainRes = decideTriageFromJev(
+      makeAnswers({
+        axis_resolution: {
+          type: "choice",
+          choice: "fix_here",
+          confidence: 0.52,
+          probabilities: { fix_here: 0.52, verify_or_spike: 0.44, escalate_upstream: 0.04 },
+        },
+      }),
+    );
+    expect(uncertainRes.status).toBe("settled");
+    expect(uncertainRes.disposition).toBe("fix");
+    expect(uncertainRes.warnings.some((w) => w.includes("axis_resolution.fix_here"))).toBe(true);
   });
 
-  it("writes --out handoff files, persists JSONL traces, merges with System-2, and fails safe on size/API errors", async () => {
+  it("settles all findings in primary mode, writes --out handoff & traces, and uses System-2 strictly as hard fallback", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-jev-"));
     try {
       const artifact = path.join(tmp, "design.md");
@@ -266,52 +262,40 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
         },
       };
 
-      const cascade = await triageFindingsWithJev({
+      const primary = await triageFindingsWithJev({
         phaseId: "design",
         targetId: "server",
         artifactPath: artifact,
         supportingPaths: [intent],
         findings,
-        mode: "cascade",
+        mode: "primary",
         outDir,
         traceDir,
         client: mockClient,
       });
 
-      expect(cascade.fallbackReason).toBeNull();
-      expect(cascade.settled).toHaveLength(1);
-      expect(cascade.escalated).toHaveLength(1);
+      expect(primary.fallbackReason).toBeNull();
+      expect(primary.settled).toHaveLength(2);
+      expect(primary.escalated).toHaveLength(0);
+      expect(primary.warningCount).toBe(1);
+      expect(primary.settled[1]?.axes?.severity).toBe("critical");
+      expect(primary.settled[1]?.warnings?.length).toBeGreaterThan(0);
       expect(fs.existsSync(path.join(outDir, "jev-result.json"))).toBe(true);
       expect(fs.existsSync(path.join(outDir, "escalated-findings.json"))).toBe(true);
       expect(fs.readdirSync(traceDir).some((f) => f.endsWith("-design.jsonl"))).toBe(true);
 
-      // Merge Jev settled (F-1) + System-2 judgment (F-2)
-      const merged = mergeTriageJudgments({
-        jevResult: cascade,
-        system2Judgments: [
-          {
-            id: "F-2",
-            axes: {
-              validity: "valid",
-              severity: "critical",
-              deferrability: "block",
-              resolution: "fix_here",
-            },
-            disposition: "fix",
-            reason: "Verified critical localhost escape.",
-          },
-        ],
-      });
+      // Route Jev-only settled judgments cleanly (no System-2 required)
+      const merged = mergeTriageJudgments({ jevResult: primary });
       expect(merged.summary.total).toBe(2);
-      expect(merged.summary.jevSettled).toBe(1);
-      expect(merged.summary.sys2Judged).toBe(1);
+      expect(merged.summary.jevSettled).toBe(2);
+      expect(merged.summary.sys2Judged).toBe(0);
       expect(merged.summary.missingEscalatedIds).toEqual([]);
       expect(merged.judgments.map((j) => `${j.id}:${j.disposition}:${j.source}`)).toEqual([
         "F-1:fix:jev:jev-mock",
-        "F-2:fix:system2:triage-judge",
+        "F-2:fix:jev:jev-mock",
       ]);
 
-      // Oversized artifact fails closed to System-2
+      // Oversized artifact triggers hard fallback to System-2
       const tooLarge = await triageFindingsWithJev({
         phaseId: "design",
         targetId: "server",
@@ -325,7 +309,7 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
       expect(tooLarge.settled).toEqual([]);
       expect(tooLarge.escalated).toHaveLength(2);
 
-      // API failure defaults to explicit System-2 fallback (100% escalated, never silent drop)
+      // API failure triggers hard fallback to System-2 (100% escalated, never silent drop)
       const failingClient = {
         systemOne: async () => {
           throw new Error("Simulated TypeSafe API outage");
@@ -342,6 +326,19 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
       expect(fallback.fallbackReason).toContain("api_error");
       expect(fallback.settled).toEqual([]);
       expect(fallback.escalated).toHaveLength(2);
+
+      // Explicit system2-only mode triggers hard fallback
+      const forcedSys2 = await triageFindingsWithJev({
+        phaseId: "design",
+        targetId: "server",
+        artifactPath: artifact,
+        findings,
+        mode: "system2-only",
+        traceDir: null,
+        client: mockClient,
+      });
+      expect(forcedSys2.fallbackReason).toBe("mode_system2_only");
+      expect(forcedSys2.escalated).toHaveLength(2);
 
       // Strict mode throws explicitly
       await expect(

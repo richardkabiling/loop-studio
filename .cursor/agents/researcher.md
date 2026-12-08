@@ -17,4 +17,4 @@ You are a primary-source researcher. Investigate the assigned technical question
 - Do not modify product code, schemas, or harness configs.
 
 ## Turn & Depth Budget
-- Stay within 15 turns and nesting depth <= 1 (do not spawn sub-subagents).
+- Stay within 15 total turns and nesting depth <= 1 (do not spawn sub-subagents).

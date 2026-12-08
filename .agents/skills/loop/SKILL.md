@@ -5,6 +5,8 @@ description: Entrypoint and status router for the Loop Studio SDLC harness. Use 
 
 # Loop Studio SDLC Router
 
+**Recommended session tier:** `orchestrator` (when coordinating parallel waves/swarms) or `reasoning`.
+
 Inspect repo state, classify the change tier, and route the user to the right phase skill.
 
 ## Workflow

@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { REPO_ROOT, readYaml } from "./lib.mjs";
+import { REPO_ROOT, parseFrontmatter, readText, readYaml } from "./lib.mjs";
 
 export function loadLensReviewConfig(phaseId = null, root = REPO_ROOT) {
   const defaults = {
-    default_max_rounds: 3,
-    hard_max_rounds: 7,
+    default_max_rounds: 1,
+    hard_max_rounds: 4,
     extended_rounds_match: "all",
     extended_rounds_dispositions: ["escalate", "fix", "verify"],
     extended_rounds_severities: ["critical", "major"],
@@ -75,24 +75,35 @@ export function evaluateNextRoundPolicy(
     };
   }
 
+  const extDisps = new Set(cfg.extended_rounds_dispositions || ["escalate", "fix", "verify"]);
+  const extSevs = new Set(cfg.extended_rounds_severities || ["critical", "major"]);
+  const matchesExtended = active.some((j) => {
+    const dispOk = extDisps.has(j.disposition);
+    const sevOk = extSevs.has(j.axes?.severity);
+    return cfg.extended_rounds_match === "any" ? dispOk || sevOk : dispOk && sevOk;
+  });
+
+  if (!matchesExtended) {
+    return {
+      clean: false,
+      needsNextRound: false,
+      canContinueAutonomously: false,
+      requiresHumanApproval: false,
+      nextRoundNumber: null,
+      nextReviewMode: null,
+      reason: `Round ${roundNumber} reached default cap (${cfg.default_max_rounds}) with no critical/major extended-round findings; apply remaining minor fixes locally and proceed to human approval without another review round.`,
+    };
+  }
+
   if (nextRoundNumber <= cfg.hard_max_rounds) {
-    const extDisps = new Set(cfg.extended_rounds_dispositions || ["escalate", "fix", "verify"]);
-    const extSevs = new Set(cfg.extended_rounds_severities || ["critical", "major"]);
-    const matchesExtended = active.some((j) => {
-      const dispOk = extDisps.has(j.disposition);
-      const sevOk = extSevs.has(j.axes?.severity);
-      return cfg.extended_rounds_match === "any" ? dispOk || sevOk : dispOk && sevOk;
-    });
     return {
       clean: false,
       needsNextRound: true,
-      canContinueAutonomously: matchesExtended,
-      requiresHumanApproval: !matchesExtended,
+      canContinueAutonomously: true,
+      requiresHumanApproval: false,
       nextRoundNumber,
       nextReviewMode,
-      reason: matchesExtended
-        ? `Extended round ${nextRoundNumber}/${cfg.hard_max_rounds} unlocked by severity/disposition policy.`
-        : `Round ${roundNumber} reached default cap (${cfg.default_max_rounds}) with no extended-round severity match; stop and escalate to human.`,
+      reason: `Extended round ${nextRoundNumber}/${cfg.hard_max_rounds} unlocked by severity/disposition policy.`,
     };
   }
 
@@ -104,6 +115,70 @@ export function evaluateNextRoundPolicy(
     nextRoundNumber,
     nextReviewMode,
     reason: `Reached hard_max_rounds (${cfg.hard_max_rounds}); explicit human approval (--approve-extended-rounds) is required to run Round ${nextRoundNumber}.`,
+  };
+}
+
+/**
+ * Parse a file-anchor specification (`path`, `path#L10-L80`, `path#Section`, or `path#span::note`).
+ *
+ * @param {string | { path: string; span?: string | null; note?: string | null; ref?: string }} raw
+ */
+export function parseAnchorSpec(raw) {
+  if (raw && typeof raw === "object") {
+    const filePath = String(raw.path || "").trim();
+    if (!filePath) throw new Error("Anchor object must include a non-empty `path`.");
+    const span = raw.span ? String(raw.span).trim() : null;
+    const note = raw.note ? String(raw.note).trim() : null;
+    return { path: filePath, span, note, ref: span ? `${filePath}#${span}` : filePath };
+  }
+  const str = String(raw || "").trim();
+  if (!str) throw new Error("Anchor specification cannot be empty.");
+  const sepIdx = str.indexOf("::");
+  const refPart = (sepIdx === -1 ? str : str.slice(0, sepIdx)).trim();
+  const note = sepIdx === -1 ? null : str.slice(sepIdx + 2).trim() || null;
+  const hashIdx = refPart.indexOf("#");
+  const filePath = (hashIdx === -1 ? refPart : refPart.slice(0, hashIdx)).trim();
+  const span = hashIdx === -1 ? null : refPart.slice(hashIdx + 1).trim() || null;
+  if (!filePath) throw new Error(`Invalid anchor '${raw}': missing file path.`);
+  return { path: filePath, span, note, ref: span ? `${filePath}#${span}` : filePath };
+}
+
+/**
+ * Load anchors from a JSON array file or newline-delimited text file (`#` comments ignored).
+ *
+ * @param {string} filePath
+ * @param {string} [root]
+ */
+export function loadAnchorsFromFile(filePath, root = REPO_ROOT) {
+  const abs = path.isAbsolute(filePath) ? filePath : path.join(root, filePath);
+  const raw = fs.readFileSync(abs, "utf8").trim();
+  if (!raw) return [];
+  if (abs.endsWith(".json") || raw.startsWith("[")) {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error(`Anchors file '${filePath}' JSON must be an array.`);
+    }
+    return parsed.map((entry) => parseAnchorSpec(entry));
+  }
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => parseAnchorSpec(line));
+}
+
+function loadAgentTurnBudget(agentName, fallbackMaxTurns, fallbackExploreTurns, root = REPO_ROOT) {
+  const agentPath = path.join(root, "harness", "agents", `${agentName}.md`);
+  if (!fs.existsSync(agentPath)) {
+    return { maxTurns: fallbackMaxTurns, maxExplorationTurns: fallbackExploreTurns };
+  }
+  const { data } = parseFrontmatter(readText(agentPath));
+  return {
+    maxTurns: typeof data.max_turns === "number" ? data.max_turns : fallbackMaxTurns,
+    maxExplorationTurns:
+      typeof data.max_exploration_turns === "number"
+        ? data.max_exploration_turns
+        : fallbackExploreTurns,
   };
 }
 
@@ -148,11 +223,14 @@ export function loadPhaseAndTarget(phaseId, targetId, root = REPO_ROOT) {
  *   targetId?: string | null;
  *   artifactPath: string;
  *   supportingArtifacts?: string[];
+ *   anchors?: Array<string | { path: string; span?: string | null; note?: string | null }>;
  *   roundNumber?: number;
  *   diffPath?: string | null;
  *   fullReview?: boolean;
  *   approveExtendedRounds?: boolean;
  *   handled?: Array<{ id: string; status: string; location: string; issue: string; reason?: string }>;
+ *   maxTurns?: number;
+ *   maxExplorationTurns?: number;
  *   root?: string;
  * }} opts
  */
@@ -161,11 +239,14 @@ export function assembleReviewPrompts({
   targetId = null,
   artifactPath,
   supportingArtifacts = [],
+  anchors = [],
   roundNumber = 1,
   diffPath = null,
   fullReview = false,
   approveExtendedRounds = false,
   handled = [],
+  maxTurns,
+  maxExplorationTurns,
   root = REPO_ROOT,
 }) {
   if (!Number.isInteger(roundNumber) || roundNumber < 1) {
@@ -191,6 +272,10 @@ export function assembleReviewPrompts({
     targetId,
     root,
   );
+  const parsedAnchors = (anchors || []).map((a) => parseAnchorSpec(a));
+  const agentBudget = loadAgentTurnBudget("lens-reviewer", 8, 3, root);
+  const resolvedMaxTurns = maxTurns ?? agentBudget.maxTurns;
+  const resolvedMaxExplore = maxExplorationTurns ?? agentBudget.maxExplorationTurns;
 
   return lenses.map((lens) => {
     const siblings = lenses.filter((l) => l.id !== lens.id);
@@ -201,13 +286,18 @@ export function assembleReviewPrompts({
     lines.push("");
     lines.push("## Context rules");
     lines.push(
-      "- Evaluate the supplied artifacts listed below. You see none of the author's conversation, so assume no prior discussions.",
+      "- Evaluate the supplied artifacts and anchors listed below. You see none of the author's conversation, so assume no prior discussions.",
     );
     lines.push(
-      "- Open other repo files to check a claim, or to see whether the repo already answers a question.",
+      `- Turn & exploration budget: stay within ${resolvedMaxTurns} total turns and at most ${resolvedMaxExplore} exploration turns reading repo files outside the supplied artifacts and anchors. Batch parallel reads per turn, stop exploring once the exploration budget is spent, and reserve your final turn for valid JSON output.`,
     );
+    if (parsedAnchors.length > 0) {
+      lines.push(
+        "- Inspect the anchored file references below before exploring any other repo files.",
+      );
+    }
     lines.push(
-      "- Flag gaps or contradictions that the artifacts and the repo together leave open.",
+      "- Flag gaps or contradictions that the artifacts, anchors, and repo together leave open.",
     );
     if (target) {
       lines.push(`- Target scope: ${target.description}`);
@@ -218,6 +308,13 @@ export function assembleReviewPrompts({
     lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
     for (const sup of supportingArtifacts) {
       lines.push(`- Supporting artifact: ${sup}`);
+    }
+    if (parsedAnchors.length > 0) {
+      lines.push("");
+      lines.push("## Anchors & reference files");
+      for (const a of parsedAnchors) {
+        lines.push(`- \`${a.ref}\`${a.note ? ` — ${a.note}` : ""}`);
+      }
     }
     lines.push("");
     lines.push(`## Round ${roundNumber}`);
@@ -281,9 +378,46 @@ export function assembleReviewPrompts({
       lensId: lens.id,
       lensName: lens.name,
       maxFindings: effectiveMaxFindings,
+      maxTurns: resolvedMaxTurns,
+      maxExplorationTurns: resolvedMaxExplore,
+      anchors: parsedAnchors,
       prompt: lines.join("\n"),
     };
   });
+}
+
+/**
+ * Write assembled per-lens prompts as standalone files for file-referenced dispatch.
+ *
+ * @param {ReturnType<typeof assembleReviewPrompts>} prompts
+ * @param {string} outDir
+ * @param {{ phase: string; target?: string | null; round?: number; artifactPath?: string }} meta
+ */
+export function writeReviewPromptsToDir(prompts, outDir, meta) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const entries = prompts.map((p) => {
+    const promptFile = path.join(outDir, `${p.lensId}.md`);
+    fs.writeFileSync(promptFile, `${p.prompt}\n`, "utf8");
+    return {
+      lensId: p.lensId,
+      lensName: p.lensName,
+      maxFindings: p.maxFindings,
+      maxTurns: p.maxTurns,
+      maxExplorationTurns: p.maxExplorationTurns,
+      promptFile: promptFile.replace(/\\/g, "/"),
+    };
+  });
+  const manifest = {
+    phase: meta.phase,
+    target: meta.target || null,
+    round: meta.round || 1,
+    artifactPath: meta.artifactPath || null,
+    anchors: prompts[0]?.anchors || [],
+    prompts: entries,
+  };
+  const manifestFile = path.join(outDir, "manifest.json");
+  fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+  return { manifestFile: manifestFile.replace(/\\/g, "/"), manifest };
 }
 
 export function evaluateTriageRoute(axesScores, triage = readYaml("lenses/triage.yaml")) {
@@ -303,9 +437,12 @@ export function evaluateTriageRoute(axesScores, triage = readYaml("lenses/triage
  *   targetId?: string | null;
  *   artifactPath: string;
  *   supportingArtifacts?: string[];
+ *   anchors?: Array<string | { path: string; span?: string | null; note?: string | null }>;
  *   findings?: Array<{ id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string; repeatOf?: string; stillBroken?: boolean }>;
  *   roundNumber?: number;
  *   diffPath?: string | null;
+ *   maxTurns?: number;
+ *   maxExplorationTurns?: number;
  *   root?: string;
  * }} opts
  */
@@ -314,9 +451,12 @@ export function assembleJudgePrompt({
   targetId = null,
   artifactPath,
   supportingArtifacts = [],
+  anchors = [],
   findings = [],
   roundNumber = 1,
   diffPath = null,
+  maxTurns,
+  maxExplorationTurns,
   root = REPO_ROOT,
 }) {
   const { phase, target } = loadPhaseAndTarget(phaseId, targetId, root);
@@ -324,19 +464,38 @@ export function assembleJudgePrompt({
   const axes = (triage.axes || []).map((id) =>
     readYaml(path.join(root, "lenses", `axis-${id}.yaml`)),
   );
+  const parsedAnchors = (anchors || []).map((a) => parseAnchorSpec(a));
+  const agentBudget = loadAgentTurnBudget("triage-judge", 6, 2, root);
+  const resolvedMaxTurns = maxTurns ?? agentBudget.maxTurns;
+  const resolvedMaxExplore = maxExplorationTurns ?? agentBudget.maxExplorationTurns;
 
   const lines = [];
   lines.push(
     `Judge the review findings below for phase \`${phase.id}\` (${phase.name})${target ? ` — target \`${target.id}\` (${target.name})` : ""} — round ${roundNumber}.`,
   );
   lines.push("");
+  lines.push("## Context rules");
+  lines.push(
+    "- Hard-fallback System-2 judge: evaluate each finding against the supplied artifacts and anchors without prior conversation context.",
+  );
+  lines.push(
+    `- Turn & exploration budget: stay within ${resolvedMaxTurns} total turns and at most ${resolvedMaxExplore} exploration turns inspecting other repo files to verify specific claims. Batch parallel reads per turn and reserve your final turn for valid JSON output.`,
+  );
+  if (target) {
+    lines.push(`- Target scope: ${target.description}`);
+    lines.push(`- Proportionality: ${target.proportionality_note}`);
+  }
+  lines.push("");
   lines.push("## Supplied artifacts");
   lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
   for (const sup of supportingArtifacts) lines.push(`- Supporting artifact: ${sup}`);
   if (diffPath) lines.push(`- Round diff: ${diffPath}`);
-  if (target) {
-    lines.push(`- Target scope: ${target.description}`);
-    lines.push(`- Proportionality: ${target.proportionality_note}`);
+  if (parsedAnchors.length > 0) {
+    lines.push("");
+    lines.push("## Anchors & reference files");
+    for (const a of parsedAnchors) {
+      lines.push(`- \`${a.ref}\`${a.note ? ` — ${a.note}` : ""}`);
+    }
   }
   lines.push("");
   lines.push("## Triage axes");
@@ -454,11 +613,13 @@ export function mergeTriageJudgments({
 }
 
 function parseArgs(argv) {
-  const args = { _: [], supporting: [] };
+  const args = { _: [], supporting: [], anchors: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--supporting") {
       args.supporting.push(argv[++i]);
+    } else if (a === "--anchor") {
+      args.anchors.push(argv[++i]);
     } else if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = argv[i + 1];
@@ -483,30 +644,47 @@ if (isMain) {
     console.log(
       [
         "Usage:",
-        "  node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--round 1] [--diff <path> | --full] [--approve-extended-rounds]",
-        "  node harness/scripts/lens-assemble.mjs judge  --phase <p> [--target <t>] --artifact <path> --findings <file.json> [--round 1]",
+        "  node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--anchor <path[#span][::note]>...] [--anchors-file <path>] [--out <dir>] [--round 1] [--diff <path> | --full] [--approve-extended-rounds]",
+        "  node harness/scripts/lens-assemble.mjs judge  --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--anchor <path[#span][::note]>...] [--anchors-file <path>] --findings <file.json> [--out <file>] [--round 1]",
         "  node harness/scripts/lens-assemble.mjs route  [--jev <jev-result.json>] [--judgments <sys2-judgments.json>] [--phase <p>] [--round 1]",
       ].join("\n"),
     );
     process.exit(0);
   }
 
+  const combinedAnchors = [
+    ...(args["anchors-file"] ? loadAnchorsFromFile(args["anchors-file"]) : []),
+    ...args.anchors,
+  ];
+
   if (cmd === "review") {
     const handled = args.handled ? JSON.parse(fs.readFileSync(args.handled, "utf8")) : [];
+    const roundNumber = Number(args.round || 1);
     const prompts = assembleReviewPrompts({
       phaseId: args.phase,
       targetId: args.target || null,
       artifactPath: args.artifact,
       supportingArtifacts: args.supporting,
-      roundNumber: Number(args.round || 1),
+      anchors: combinedAnchors,
+      roundNumber,
       diffPath: args.diff || null,
       fullReview: Boolean(args.full),
       approveExtendedRounds: Boolean(args["approve-extended-rounds"]),
       handled,
     });
-    console.log(
-      JSON.stringify({ phase: args.phase, target: args.target || null, prompts }, null, 2),
-    );
+    if (typeof args.out === "string") {
+      const written = writeReviewPromptsToDir(prompts, args.out, {
+        phase: args.phase,
+        target: args.target || null,
+        round: roundNumber,
+        artifactPath: args.artifact,
+      });
+      console.log(JSON.stringify(written, null, 2));
+    } else {
+      console.log(
+        JSON.stringify({ phase: args.phase, target: args.target || null, prompts }, null, 2),
+      );
+    }
   } else if (cmd === "judge") {
     const findings = args.findings ? JSON.parse(fs.readFileSync(args.findings, "utf8")) : [];
     const prompt = assembleJudgePrompt({
@@ -514,11 +692,29 @@ if (isMain) {
       targetId: args.target || null,
       artifactPath: args.artifact,
       supportingArtifacts: args.supporting,
+      anchors: combinedAnchors,
       findings,
       roundNumber: Number(args.round || 1),
       diffPath: args.diff || null,
     });
-    console.log(prompt);
+    if (typeof args.out === "string") {
+      fs.mkdirSync(path.dirname(args.out), { recursive: true });
+      fs.writeFileSync(args.out, `${prompt}\n`, "utf8");
+      console.log(
+        JSON.stringify(
+          {
+            phase: args.phase,
+            target: args.target || null,
+            round: Number(args.round || 1),
+            promptFile: args.out.replace(/\\/g, "/"),
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      console.log(prompt);
+    }
   } else if (cmd === "route") {
     const jevResult = args.jev ? JSON.parse(fs.readFileSync(args.jev, "utf8")) : null;
     const rawSys2 = args.judgments ? JSON.parse(fs.readFileSync(args.judgments, "utf8")) : [];

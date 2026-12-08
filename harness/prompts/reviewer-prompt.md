@@ -1,6 +1,6 @@
 # Context-Less Lens Review Prompt Template
 
-Assemble one prompt per active lens ID (`phase.lenses` plus `target.lenses` when reviewing a target, deduplicated in order), resolved from `lenses/lens-<id>.yaml` via `node harness/scripts/lens-assemble.mjs`, and launch each reviewer subagent (`harness/agents/lens-reviewer.md`) in parallel without parent conversation history.
+Assemble one prompt per active lens ID (`phase.lenses` plus `target.lenses` when reviewing a target, deduplicated in order), resolved from `lenses/lens-<id>.yaml` via `node harness/scripts/lens-assemble.mjs review` (with optional `--anchor <path[#span][::note]>` / `--anchors-file` and `--out <dir>` for file-referenced dispatch), and launch each reviewer (`harness/agents/lens-reviewer.md`) in parallel without parent conversation history. In `agy`, dispatch via `swarm` using `harness/generated/agy-swarm.json` and `kill` review workers immediately after the round.
 
 All phase scoping (`guardrails`, `self_filters`) comes from `lenses/<phase>/phase-<phase>.yaml`; `target.max_findings` overrides `phase.max_findings` when set.
 
@@ -8,9 +8,12 @@ All phase scoping (`guardrails`, `self_filters`) comes from `lenses/<phase>/phas
 Review the supplied artifact for phase `{{phase.id}}` ({{phase.name}}){{#if target}} — target `{{target.id}}` ({{target.name}}){{/if}} through the assigned lens below.
 
 ## Context rules
-- Evaluate the supplied artifacts listed below. You see none of the author's conversation, so assume no prior discussions.
-- Open other repo files to check a claim, or to see whether the repo already answers a question.
-- Flag gaps or contradictions that the artifacts and the repo together leave open.
+- Evaluate the supplied artifacts and anchors listed below. You see none of the author's conversation, so assume no prior discussions.
+- Turn & exploration budget: stay within {{budget.max_turns}} total turns and at most {{budget.max_exploration_turns}} exploration turns reading repo files outside the supplied artifacts and anchors. Batch parallel reads per turn, stop exploring once the exploration budget is spent, and reserve your final turn for valid JSON output.
+{{#if anchors}}
+- Inspect the anchored file references below before exploring any other repo files.
+{{/if}}
+- Flag gaps or contradictions that the artifacts, anchors, and repo together leave open.
 {{#if target}}
 - Target scope: {{target.description}}
 - Proportionality: {{target.proportionality_note}}
@@ -21,6 +24,13 @@ Review the supplied artifact for phase `{{phase.id}}` ({{phase.name}}){{#if targ
 {{#each supporting_artifacts}}
 - Supporting artifact: {{this}}
 {{/each}}
+{{#if anchors}}
+
+## Anchors & reference files
+{{#each anchors}}
+- `{{this.ref}}`{{#if this.note}} — {{this.note}}{{/if}}
+{{/each}}
+{{/if}}
 
 ## Round {{round.number}}
 {{#if round.diff_path}}

@@ -5,7 +5,7 @@ description: "Runs the Build phase per Work Item (or directly for routine/expedi
 
 # Phase 4: Build (Per Work Item)
 
-**Recommended session tier:** `author`.
+**Recommended session tier:** `author` (or `orchestrator` when coordinating parallel multi-Work-Item waves).
 **Step profile:** `grill` (empty on `standard`; brief inline confirm on `routine`/`expedited`/`emergency`) → `write` (required) → `local gate` (required) → `distributed gate` (required).
 
 ## 1. Grill (Empty on Standard / Brief Confirm on Fast Tiers)
@@ -30,12 +30,12 @@ description: "Runs the Build phase per Work Item (or directly for routine/expedi
    - Generate diff file (e.g. `git diff <base>...HEAD > /tmp/wi-diff.patch`).
    - On `routine` / `expedited` tiers, run change-tier check: `node harness/scripts/jev-tier-check.mjs --diff /tmp/wi-diff.patch --tier <routine|expedited>` (runs `loop.yaml` `path_floors` first, then Jev `tierChoice`; exit `2` escalates to `standard`).
    - Whenever test files changed, run semantic test-weakening guard: `node harness/scripts/jev-test-guard.mjs --diff /tmp/wi-diff.patch [--spec-change "<declared spec change>"]` (3-zone gate: `allow`, `warn` for human confirmation, `block` on exit `2`).
-3. **Context-less lens review (`gates.local.lens_review`: default 3 rounds, max 7 extended):**
-   - Assemble prompts: `node harness/scripts/lens-assemble.mjs review --phase build --target <target-id> --artifact /tmp/wi-diff.patch --round 1`.
-   - Launch parallel read-only `lens-reviewer` subagents (`spec-behavioral-correctness` + target lenses) and save collected findings to `<gate-dir>/findings.json`.
-   - Run primary Jev dedupe & triage as its own command (needs network for `https://api.typesafe.ai`; falls back safely to System-2 if offline/missing key or diff >64 KB): `node harness/scripts/jev-triage.mjs --dedupe --phase build --target <target-id> --artifact /tmp/wi-diff.patch --findings <gate-dir>/findings.json --out <gate-dir>`.
-   - Only if `<gate-dir>/escalated-findings.json` is non-empty, run `lens-assemble.mjs judge` + context-less `triage-judge`, then merge via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json]`.
-   - Exit early on clean rounds. Resolve `fix`/`verify`, stop for human input on `escalate`, record `defer`, and run the next round (`--full` after `critical`/`escalate`; `--diff` otherwise). Rounds `4–7` continue autonomously only when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`; `> 7` requires explicit human approval (`--approve-extended-rounds`).
+3. **Context-less lens review (`gates.local.lens_review`: 1 default round, 2–4 conditional, 5+ human gate):**
+   - Assemble prompts (passing key touched/contract `--anchor <path[#span][::note]>` refs and `--out <gate-dir>/prompts`): `node harness/scripts/lens-assemble.mjs review --phase build --target <target-id> --artifact /tmp/wi-diff.patch [--anchor <ref>...] --out <gate-dir>/prompts --round 1`.
+   - Launch parallel read-only `lens-reviewer` workers (`spec-behavioral-correctness` + target lenses; `max_turns: 8`, `max_exploration_turns: 3`) and save collected findings to `<gate-dir>/findings.json`. In `agy`, invoke `swarm` (`action: "add"`) using `harness/generated/agy-swarm.json` and `kill` review workers immediately after the round.
+   - Run primary Jev dedupe & direct-argmax triage as its own command (needs network for `https://api.typesafe.ai`; settles 100% of Jev-answered findings with non-blocking confidence/grounding warning metadata; hard-falls back to System-2 only if offline/missing key/API error or diff >64 KB): `node harness/scripts/jev-triage.mjs --dedupe --phase build --target <target-id> --artifact /tmp/wi-diff.patch --findings <gate-dir>/findings.json --out <gate-dir>`.
+   - **Hard fallback only:** Only if `<gate-dir>/escalated-findings.json` is non-empty, run `lens-assemble.mjs judge` + context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`; in `agy`, via `swarm` then `kill`), then merge via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json] --phase build --round <N>`.
+   - Exit after Round 1 if clean or if only `minor` `fix`/`verify` findings remain (apply `minor` fixes locally without requiring Round 2). Rounds `2–4` run conditionally/autonomously **only** when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]` (`--full` after `critical`/`escalate`; `--diff` otherwise); Round `5+` requires explicit human approval (`--approve-extended-rounds`).
 4. **Human local approval:** Present the concise loop receipt, diff summary, and AC verification status. Ask the user to approve opening the PR.
 
 ## 4. Distributed Gate (Required)

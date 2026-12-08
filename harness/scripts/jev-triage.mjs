@@ -530,9 +530,13 @@ export function buildJevTriageQuestions({ root = REPO_ROOT, hasSupporting = fals
 }
 
 /**
- * Deterministic truth table converting `axis-1to1` Jev answers into either a
- * settled triage judgment (routed via `lenses/triage.yaml`) or an escalation
- * to the System-2 agentic `triage-judge` subagent.
+ * Deterministic direct-argmax settlement converting `axis-1to1` Jev answers into
+ * a settled triage judgment (routed via `lenses/triage.yaml`).
+ *
+ * Per-finding System-1 -> System-2 escalation is disabled; System-2 `triage-judge`
+ * runs only as a hard fallback (missing API key, API error, oversized payload, or
+ * explicit `--mode system2-only`). Threshold checks below emit non-blocking
+ * informational `warnings` for traces and loop receipts.
  *
  * @param {Record<string, any>} answers
  * @param {any} [triage]
@@ -542,38 +546,34 @@ export function decideTriageFromJev(
   triage = readYaml("lenses/triage.yaml"),
   thresholds = loadTriageThresholds(),
 ) {
-  const escalationReasons = [];
+  const warnings = [];
 
-  // 1. Evidence must be verifiable solely from supplied artifacts;
-  //    otherwise System-2 must inspect other repo files.
-  const evidenceProb = answers.evidence_grounded.noul;
+  // 1. Evidence grounding check (non-blocking informational warning).
+  const evidenceProb = answers.evidence_grounded?.noul ?? 1;
   if (evidenceProb < thresholds.EVIDENCE_MIN_PROB) {
-    escalationReasons.push(
-      `evidence_grounded=${evidenceProb.toFixed(2)} (< ${thresholds.EVIDENCE_MIN_PROB}); requires repo verification by triage-judge`,
+    warnings.push(
+      `evidence_grounded=${evidenceProb.toFixed(2)} (< ${thresholds.EVIDENCE_MIN_PROB}); claim may reference external repo files`,
     );
   }
 
-  // 2. Any realistic chance of a critical safety/data-loss/compat hazard escalates to System-2.
+  // 2. Elevated critical probability check (non-blocking informational warning).
   const criticalProb = answers.axis_severity.probabilities?.critical ?? 0;
   if (criticalProb > thresholds.CRITICAL_MAX_PROB) {
-    escalationReasons.push(
-      `axis_severity.critical=${criticalProb.toFixed(2)} (> ${thresholds.CRITICAL_MAX_PROB}); critical hazards always escalate to triage-judge`,
+    warnings.push(
+      `axis_severity.critical=${criticalProb.toFixed(2)} (> ${thresholds.CRITICAL_MAX_PROB}); elevated critical-hazard probability`,
     );
   }
 
-  // 3. Validity choice must clear certainty floor (stricter 0.80 bar for auto-drop).
+  // 3. Validity confidence check (non-blocking warning; stricter bar for drop).
   const validity = answers.axis_validity.choice;
   const validityProb = answers.axis_validity.probabilities?.[validity] ?? 0;
   const minValidityProb =
     validity === "drop" ? thresholds.DROP_MIN_PROB : thresholds.CHOICE_MIN_PROB;
   if (validityProb < minValidityProb) {
-    escalationReasons.push(
-      `axis_validity.${validity}=${validityProb.toFixed(2)} (< ${minValidityProb})`,
-    );
+    warnings.push(`axis_validity.${validity}=${validityProb.toFixed(2)} (< ${minValidityProb})`);
   }
 
-  // 4. For valid findings, severity (stricter 0.80 bar for nit -> drop),
-  //    deferrability, and resolution (when blocking) must be decisive.
+  // 4. Severity, deferrability, and resolution confidence checks (non-blocking warnings).
   const severity = answers.axis_severity.choice || "minor";
   const severityProb = answers.axis_severity.probabilities?.[severity] ?? 0;
   const deferrability = answers.axis_deferrability.choice;
@@ -585,31 +585,20 @@ export function decideTriageFromJev(
     const minSeverityProb =
       severity === "nit" ? thresholds.DROP_MIN_PROB : thresholds.CHOICE_MIN_PROB;
     if (severityProb < minSeverityProb) {
-      escalationReasons.push(
-        `axis_severity.${severity}=${severityProb.toFixed(2)} (< ${minSeverityProb})`,
-      );
+      warnings.push(`axis_severity.${severity}=${severityProb.toFixed(2)} (< ${minSeverityProb})`);
     }
     if (severity !== "nit") {
       if (deferrabilityProb < thresholds.CHOICE_MIN_PROB) {
-        escalationReasons.push(
+        warnings.push(
           `axis_deferrability.${deferrability}=${deferrabilityProb.toFixed(2)} (< ${thresholds.CHOICE_MIN_PROB})`,
         );
       }
       if (deferrability === "block" && resolutionProb < thresholds.CHOICE_MIN_PROB) {
-        escalationReasons.push(
+        warnings.push(
           `axis_resolution.${resolution}=${resolutionProb.toFixed(2)} (< ${thresholds.CHOICE_MIN_PROB})`,
         );
       }
     }
-  }
-
-  if (escalationReasons.length > 0) {
-    return {
-      status: "escalate_system2",
-      escalationReasons,
-      axes: null,
-      disposition: null,
-    };
   }
 
   const axes = {
@@ -622,6 +611,7 @@ export function decideTriageFromJev(
 
   return {
     status: "settled",
+    warnings,
     escalationReasons: [],
     axes,
     disposition,
@@ -656,10 +646,10 @@ function appendTraceLines(traceDir, phaseId, records) {
 }
 
 /**
- * Evaluate findings with TypeSafe AI / Jev using the validated `axis-1to1` cascade.
- * Fails safe to System-2 (100% escalated + explicit `fallbackReason`) when inputs
- * exceed `MAX_STATE_CHARS`, when `TYPESAFE_API_KEY` is missing, or when the API
- * errors (unless `throwOnError: true` is passed).
+ * Evaluate findings with TypeSafe AI / Jev using direct-argmax `axis-1to1` settlement.
+ * System-2 `triage-judge` is invoked ONLY as a hard fallback (100% escalated + explicit
+ * `fallbackReason`) when inputs exceed `MAX_STATE_CHARS`, when `TYPESAFE_API_KEY` is
+ * missing, when the API errors (unless `throwOnError: true`), or on `--mode system2-only`.
  *
  * @param {{
  *   phaseId: string;
@@ -667,7 +657,7 @@ function appendTraceLines(traceDir, phaseId, records) {
  *   artifactPath: string;
  *   supportingPaths?: string[];
  *   findings: Array<{ id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string }>;
- *   mode?: "cascade" | "shadow" | "system2-only";
+ *   mode?: "primary" | "cascade" | "shadow" | "system2-only";
  *   dedupe?: boolean;
  *   dedupeThreshold?: number;
  *   dryRun?: boolean;
@@ -686,7 +676,7 @@ export async function triageFindingsWithJev({
   artifactPath,
   supportingPaths = [],
   findings,
-  mode = "cascade",
+  mode = "primary",
   dedupe = false,
   dedupeThreshold,
   dryRun = false,
@@ -916,6 +906,7 @@ export async function triageFindingsWithJev({
       latencyMs,
       usage: response.usage,
       status: decision.status,
+      warnings: decision.warnings,
       escalationReasons: decision.escalationReasons,
       axes: decision.axes,
       disposition: decision.disposition,
@@ -941,21 +932,21 @@ export async function triageFindingsWithJev({
   }
 
   const settled = [];
-  const escalated = [];
   const keptFindings = [];
+  let warningCount = 0;
   for (const { finding, response, decision } of kept) {
     keptFindings.push(finding);
-    if (decision.status === "settled") {
-      settled.push({
-        id: finding.id,
-        axes: decision.axes,
-        disposition: decision.disposition,
-        reason: `Settled by Jev (${response.model}): validity=${decision.axes?.validity}, severity=${decision.axes?.severity}, deferrability=${decision.axes?.deferrability}, resolution=${decision.axes?.resolution}.`,
-        source: `jev:${response.model}`,
-      });
-    } else {
-      escalated.push(finding);
-    }
+    if (decision.warnings.length > 0) warningCount += 1;
+    const warnSuffix =
+      decision.warnings.length > 0 ? ` [warnings: ${decision.warnings.join("; ")}]` : "";
+    settled.push({
+      id: finding.id,
+      axes: decision.axes,
+      disposition: decision.disposition,
+      warnings: decision.warnings,
+      reason: `Settled by Jev (${response.model}): validity=${decision.axes?.validity}, severity=${decision.axes?.severity}, deferrability=${decision.axes?.deferrability}, resolution=${decision.axes?.resolution}.${warnSuffix}`,
+      source: `jev:${response.model}`,
+    });
   }
 
   const traceFile = appendTraceLines(traceDir, phaseId, records);
@@ -969,6 +960,7 @@ export async function triageFindingsWithJev({
     fallbackReason: null,
     model: resolvedModel,
     avgLatencyMs,
+    warningCount,
     dedupe: dedupeSummary,
     overflow: {
       maxFindingsPerLens: resolvedMaxFindingsPerLens,
@@ -977,7 +969,7 @@ export async function triageFindingsWithJev({
     },
     settled: mode === "shadow" ? [] : settled,
     shadowSettled: mode === "shadow" ? settled : undefined,
-    escalated: mode === "shadow" ? keptFindings : escalated,
+    escalated: mode === "shadow" ? keptFindings : [],
     records,
     traceFile: traceFile ? path.relative(root, traceFile).replace(/\\/g, "/") : null,
   });
@@ -1009,14 +1001,17 @@ if (isMain) {
     console.log(
       [
         "Usage:",
-        "  node harness/scripts/jev-triage.mjs --phase <p> [--target <t>] --artifact <path> [--supporting <path>...] --findings <file.json> [--out <dir>] [--mode cascade|shadow|system2-only] [--dedupe] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-triage.mjs --phase <p> [--target <t>] --artifact <path> [--supporting <path>...] --findings <file.json> [--out <dir>] [--mode primary|shadow|system2-only] [--dedupe] [--dry-run] [--strict]",
       ].join("\n"),
     );
     process.exit(0);
   }
   const raw = JSON.parse(fs.readFileSync(args.findings, "utf8"));
   const list = Array.isArray(raw) ? raw : raw.findings || [];
-  const mode = args.mode === "shadow" || args.mode === "system2-only" ? args.mode : "cascade";
+  const mode =
+    args.mode === "shadow" || args.mode === "system2-only" || args.mode === "cascade"
+      ? args.mode
+      : "primary";
 
   const result = await triageFindingsWithJev({
     phaseId: args.phase,
@@ -1048,9 +1043,10 @@ if (isMain) {
     const dedupeNote = result.dedupe?.merged?.length
       ? ` · deduped ${result.dedupe.inputCount}->${result.dedupe.outputCount} (${result.dedupe.merged.map((m) => `${m.duplicateId}->${m.canonicalId}`).join(", ")})`
       : "";
+    const warnNote = result.warningCount ? ` (${result.warningCount} with warning(s))` : "";
     const denom = result.dedupe ? result.dedupe.outputCount : list.length;
     console.log(
-      `Jev (${result.model || "fallback"}): settled ${result.settled.length}/${denom}, escalated ${result.escalated.length}/${denom}${dedupeNote}${result.avgLatencyMs ? ` (avg ${result.avgLatencyMs}ms)` : ""}${result.fallbackReason ? ` [fallback: ${result.fallbackReason}]` : ""}`,
+      `Jev (${result.model || "fallback"}): settled ${result.settled.length}/${denom}${warnNote}, fallback-escalated ${result.escalated.length}/${denom}${dedupeNote}${result.avgLatencyMs ? ` (avg ${result.avgLatencyMs}ms)` : ""}${result.fallbackReason ? ` [fallback: ${result.fallbackReason}]` : ""}`,
     );
     console.log(
       `Wrote: ${path.join(args.out, "jev-result.json")}, ${path.join(args.out, "escalated-findings.json")}`,
