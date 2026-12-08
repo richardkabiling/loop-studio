@@ -20,4 +20,4 @@ self_filters:
   - name: Multiple-Implementations Test
     drop_if: Two engineers could implement this same conceptual design differently and the finding only applies to one implementation choice.
   - name: Target Proportionality Test
-    drop_if: The finding demands enterprise or SaaS machinery disproportionate to the target's proportionality note.
+    drop_if: The finding demands enterprise or SaaS machinery disproportionate to the active proportionality notes (repo and target).

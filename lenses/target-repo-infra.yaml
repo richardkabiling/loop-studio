@@ -1,7 +1,9 @@
 id: repo-infra
 name: Repository Infrastructure, CI & GitHub Automation
 description: Top-level repository infrastructure (.github/ CI workflows and issue/PR templates, .githooks/, scripts/setup-github.sh, .gitignore, and root workspace configs package.json, tsconfig.base.json, biome.json, vitest.config.ts).
-proportionality_note: Solo-maintained developer tooling repo infrastructure. Prioritize fast path-filtered CI backstops, clear issue/PR workflows for Epics and Work Items, safe branch protection without blocking solo merges, and zero unnecessary enterprise pipeline bloat.
+proportionality_notes:
+  - "Solo-maintained developer tooling repo infrastructure."
+  - "Prioritize fast path-filtered CI backstops, clear issue/PR workflows for Epics and Work Items, safe branch protection without blocking solo merges, and zero unnecessary enterprise pipeline bloat."
 lenses:
   - local-safety-isolation
   - doc-truth-source-sync

@@ -1,7 +1,9 @@
 id: skill-collaborate
 name: Collaborate Skill (Interview & Loop Writer)
 description: Collaborative discovery skill (skills/collaborate/) guiding loop composition via the local server/web interface (or terminal fallback) and writing a schema-valid loop.yaml spec.
-proportionality_note: Thin local orchestrator skill connecting explore facts, kb/, and the local server/web interview to produce loop.yaml. Prioritize user trust, crisp decision mapping, and schema fidelity over duplicating engine or server logic in prompt prose.
+proportionality_notes:
+  - "Thin local orchestrator skill connecting explore facts, kb/, and the local server/web interview to produce loop.yaml."
+  - "Prioritize user trust, crisp decision mapping, and schema fidelity over duplicating engine or server logic in prompt prose."
 lenses:
   - interview-experience
   - schema-contract-wiring

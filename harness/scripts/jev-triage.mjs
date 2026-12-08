@@ -3,7 +3,12 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { TypeSafeClient, choice, noul } from "@typesafe-ai/sdk";
 import { evaluateTriageRoute, loadPhaseAndTarget } from "./lens-assemble.mjs";
-import { REPO_ROOT, readYaml } from "./lib.mjs";
+import {
+  REPO_ROOT,
+  loadProportionalityNotes,
+  normalizeProportionalityNotes,
+  readYaml,
+} from "./lib.mjs";
 
 /**
  * Default calibrated probability thresholds; runtime calls load overrides
@@ -440,8 +445,9 @@ export async function dedupeFindingsWithJev({
  * reviewer's critique being triaged.
  *
  * @param {{
- *   phase: { id: string; name: string; artifact_under_review?: string; core_question: string; guardrails: { ceiling?: string[]; floor?: string[] }; self_filters?: Array<{ name: string; drop_if: string }> };
- *   target?: { id: string; name: string; description: string; proportionality_note: string } | null;
+ *   phase: { id: string; name: string; artifact_under_review?: string; core_question: string; proportionality_notes?: string[] | null; guardrails: { ceiling?: string[]; floor?: string[] }; self_filters?: Array<{ name: string; drop_if: string }> };
+ *   target?: { id: string; name: string; description: string; proportionality_notes?: string[] | null } | null;
+ *   repoProportionalityNotes?: string[] | null;
  *   artifactText: string;
  *   supportingArtifacts?: Record<string, string>;
  *   finding: { id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string };
@@ -450,10 +456,15 @@ export async function dedupeFindingsWithJev({
 export function buildJevTriageState({
   phase,
   target = null,
+  repoProportionalityNotes = null,
   artifactText,
   supportingArtifacts = {},
   finding,
 }) {
+  const repoNotes = normalizeProportionalityNotes(repoProportionalityNotes);
+  const phaseNotes = normalizeProportionalityNotes(phase.proportionality_notes);
+  const targetNotes = normalizeProportionalityNotes(target?.proportionality_notes);
+
   /** @type {Record<string, any>} */
   const state = {
     phase: {
@@ -463,6 +474,7 @@ export function buildJevTriageState({
       ceiling: phase.guardrails?.ceiling || [],
       floor: phase.guardrails?.floor || [],
       self_filters: (phase.self_filters || []).map((sf) => `${sf.name}: ${sf.drop_if}`),
+      ...(phaseNotes.length > 0 ? { proportionality_notes: phaseNotes } : {}),
     },
     artifact_under_review: artifactText,
     review_finding: {
@@ -475,11 +487,19 @@ export function buildJevTriageState({
     },
   };
 
+  if (repoNotes.length > 0 || phaseNotes.length > 0 || targetNotes.length > 0) {
+    state.proportionality = {
+      repo: repoNotes.length > 0 ? repoNotes : null,
+      phase: phaseNotes.length > 0 ? phaseNotes : null,
+      target: targetNotes.length > 0 ? targetNotes : null,
+    };
+  }
+
   if (target) {
     state.target = {
       name: target.name,
       description: target.description,
-      proportionality_note: target.proportionality_note,
+      proportionality_notes: targetNotes.length > 0 ? targetNotes : null,
     };
   }
 
@@ -807,12 +827,14 @@ export async function triageFindingsWithJev({
     hasSupporting: supportingPaths.length > 0,
   });
 
+  const repoProportionalityNotes = loadProportionalityNotes({ root }).repo;
   const requests = workingFindings.map((finding) => {
     /** @type {{ state: any; questions: any; model?: string }} */
     const req = {
       state: buildJevTriageState({
         phase,
         target,
+        repoProportionalityNotes,
         artifactText,
         supportingArtifacts,
         finding,

@@ -3,6 +3,9 @@ name: Intent
 artifact_under_review: Intent document (problem brief, PRD, or RFC motivation)
 core_question: Are we solving the right problem with clear, unambiguous domain outcomes?
 vocabulary_style: Domain, actor, policy, and outcome terms only.
+proportionality_notes:
+  - "Keep problem scope, actors, and policy invariants proportional to a solo-maintained local developer tool; do not invent enterprise governance, RBAC, or multi-team workflows."
+  - "Only specify requirements and acceptance criteria needed to decide real user outcomes before Design."
 max_findings: 5
 lenses:
   - problem-value
@@ -20,3 +23,5 @@ self_filters:
     drop_if: The finding belongs to executive strategy above or technical design/QA below rather than the Intent phase.
   - name: Decision Check
     drop_if: The artifact owner does not need to decide this before Design begins, and an engineer or QA can derive it naturally downstream.
+  - name: Proportionality Test
+    drop_if: The finding demands enterprise governance, SaaS/multi-tenant scope, or speculative requirements disproportionate to the active proportionality notes.

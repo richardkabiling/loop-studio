@@ -7,4 +7,4 @@ values:
   - key: downstream_drift
     description: A real concern, but it belongs to a later phase (Design, Plan, or Build).
   - key: drop
-    description: False positive, upstream re-litigation, speculative what-if, linter/style nit, negligible preference, or overkill/out-of-scope for the target proportionality note.
+    description: False positive, upstream re-litigation, speculative what-if, linter/style nit, negligible preference, or overkill/out-of-scope for the active proportionality notes.

@@ -51,3 +51,55 @@ export function walkFiles(
 export function relPath(absPath, root = REPO_ROOT) {
   return path.relative(root, absPath).replace(/\\/g, "/");
 }
+
+/**
+ * Normalize a `proportionality_notes` value (`string[] | null | undefined`) into a
+ * trimmed `string[]` (empty array when null or absent).
+ *
+ * @param {string[] | null | undefined} notes
+ * @returns {string[]}
+ */
+export function normalizeProportionalityNotes(notes) {
+  if (!Array.isArray(notes)) return [];
+  return notes.map((item) => String(item).trim()).filter(Boolean);
+}
+
+/**
+ * Load active proportionality notes across repo (`loop.yaml`), optional phase
+ * (`lenses/<phase>/phase-<phase>.yaml`), and optional target (`lenses/target-<target>.yaml`).
+ * Each layer is returned as `string[] | null` (`null` when omitted or empty).
+ *
+ * @param {{ phaseId?: string | null; targetId?: string | null; root?: string }} [opts]
+ * @returns {{ repo: string[] | null; phase: string[] | null; target: string[] | null }}
+ */
+export function loadProportionalityNotes({
+  phaseId = null,
+  targetId = null,
+  root = REPO_ROOT,
+} = {}) {
+  const loopPath = path.join(root, "loop.yaml");
+  const loopCfg = fs.existsSync(loopPath) ? readYaml(loopPath) : {};
+  const repoList = normalizeProportionalityNotes(loopCfg.harness?.proportionality_notes);
+
+  let phaseList = [];
+  if (phaseId) {
+    const phasePath = path.join(root, "lenses", phaseId, `phase-${phaseId}.yaml`);
+    if (fs.existsSync(phasePath)) {
+      phaseList = normalizeProportionalityNotes(readYaml(phasePath).proportionality_notes);
+    }
+  }
+
+  let targetList = [];
+  if (targetId) {
+    const targetPath = path.join(root, "lenses", `target-${targetId}.yaml`);
+    if (fs.existsSync(targetPath)) {
+      targetList = normalizeProportionalityNotes(readYaml(targetPath).proportionality_notes);
+    }
+  }
+
+  return {
+    repo: repoList.length > 0 ? repoList : null,
+    phase: phaseList.length > 0 ? phaseList : null,
+    target: targetList.length > 0 ? targetList : null,
+  };
+}

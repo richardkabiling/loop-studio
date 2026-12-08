@@ -3,6 +3,9 @@ name: Plan
 artifact_under_review: Execution plan (epics, work items, dependency waves, path ownership, and verification criteria)
 core_question: Does this plan decompose the intent and per-deliverable designs into complete, collision-free, verifiable work items that AI builders can ship safely in parallel?
 vocabulary_style: Work items, epics, deliverables, dependency waves, path boundaries, and observable verification terms only.
+proportionality_notes:
+  - "Keep work-item decomposition and wave planning lean; avoid micro-slicing trivial edits into excessive PRs or adding enterprise release/QA ceremony."
+  - "Match verification commands to each target's declared loop.yaml tiers (Tier 0–3) without prescribing heavy extra test harnesses."
 max_findings: 5
 lenses:
   - traceability-coverage
@@ -22,3 +25,5 @@ self_filters:
     drop_if: The finding re-litigates settled Intent or Design decisions above, or dictates Build-phase code or test implementation below.
   - name: Builder Autonomy Check
     drop_if: An AI builder can safely decide this during Build from the approved deliverable design without risking rework, merge collisions, broken main-branch states, or missed scope.
+  - name: Proportionality Test
+    drop_if: The finding demands excessive micro-slicing, enterprise release/QA ceremony, or verification tiers disproportionate to the active proportionality notes.

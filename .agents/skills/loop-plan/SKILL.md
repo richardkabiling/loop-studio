@@ -10,12 +10,12 @@ description: Runs the Plan phase of the Loop Studio SDLC harness (optional grill
 
 ## 1. Grill (Optional)
 
-- Assemble context pack: `node harness/scripts/context-pack.mjs --phase plan --epic <slug>`.
-- Only grill if slicing, wave sequencing, cross-target dependency order, or `branch_mode` (`trunk` default vs. opt-in `epic` branch for coupled intermediate states) has unresolved tradeoffs.
+- Assemble context pack: `node harness/scripts/context-pack.mjs --phase plan --epic <slug>` (review its `proportionality` notes for `repo` + `phase`).
+- Only grill if slicing, wave sequencing, cross-target dependency order, or `branch_mode` (`trunk` default vs. opt-in `epic` branch for coupled intermediate states) has unresolved tradeoffs; push back on over-slicing or ceremony disproportionate to the active `proportionality_notes`.
 
 ## 2. Write (Required)
 
-- Write `docs/sdlc/<epic-id>-<slug>/plan.md` (`harness/templates/plan.md`) and machine-checkable `docs/sdlc/<epic-id>-<slug>/work-items.json` declaring:
+- Write `docs/sdlc/<epic-id>-<slug>/plan.md` (`harness/templates/plan.md`) and machine-checkable `docs/sdlc/<epic-id>-<slug>/work-items.json` (keeping slicing and verification commands proportional to the active `proportionality_notes` and each target's `loop.yaml` tiers) declaring:
   - `epic_id`, `branch_mode` (`trunk` | `epic`), and optional `epic_branch`.
   - Ordered **Work Items** grouped into parallel **waves**, each with: `id`, `title`, `target`, `depends_on[]`, `ac_ids[]`, disjoint `owned_paths[]` within its wave, `tasks[]`, and `verify_command`.
 - Create GitHub Child Issues (`type:work-item`, `target:<id>`, `tier:standard`) with Task checklists linked to the parent Epic issue via `gh issue create`.

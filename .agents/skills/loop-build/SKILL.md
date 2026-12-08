@@ -11,13 +11,13 @@ description: "Runs the Build phase per Work Item (or directly for routine/expedi
 ## 1. Grill (Empty on Standard / Brief Confirm on Fast Tiers)
 
 - **`standard`:** Empty. Intent, Design, and Plan are settled; escalate upstream only if a blocker contradicts them.
-- **`routine` / `expedited` / `emergency`:** Confirm the 1-paragraph problem, target, change tier (checking `path_floors` in `loop.yaml`), and verification command before editing.
+- **`routine` / `expedited` / `emergency`:** Confirm the 1-paragraph problem, target, change tier (checking `path_floors` in `loop.yaml`), active `proportionality_notes` (avoiding unrequested abstractions, extra dependencies, or bloated/wrong-tier tests), and verification command before editing.
 
 ## 2. Write (Required)
 
-- Assemble Work Item context pack: `node harness/scripts/context-pack.mjs --phase build --target <target-id> [--epic <slug> --wi <id>]`.
+- Assemble Work Item context pack: `node harness/scripts/context-pack.mjs --phase build --target <target-id> [--epic <slug> --wi <id>]` (review its `proportionality` notes for `repo` + `target`).
 - Determine base branch (`main` for `branch_mode: trunk`; `epic/<num>-<slug>` only when `work-items.json` sets `branch_mode: epic`) and create isolated branch `wi/<issue-num>-<slug>` (using `git worktree` for parallel wave execution). Never build directly on `main`.
-- Edit **only** declared `owned_paths` (plus colocated tests). Follow **`tdd`** (red → green → refactor) for testable logic; never weaken existing assertions without a spec change.
+- Edit **only** declared `owned_paths` (plus colocated tests). Follow **`tdd`** (red → green → refactor) for testable logic; keep implementation and tests proportional to the work item and active `proportionality_notes` (no speculative abstractions, unrequested dependencies, custom mock frameworks, excessive/redundant test bloat, or wrong-tier tests); never weaken existing assertions without a spec change.
 - Cap local check fix attempts per `loop.yaml` `gates.defaults` (**3 per failing check**; stop and escalate if the identical failure repeats **2** times in a row).
 
 ## 3. Local Gate (Required)
@@ -28,8 +28,10 @@ description: "Runs the Build phase per Work Item (or directly for routine/expedi
    - On `standard` touching `evals`, `server`, or `web`, run Tier 2 checks locally if fast/available.
 2. **System-1 semantic diff guards (needs network for `https://api.typesafe.ai`; fail-safe offline):**
    - Generate diff file (e.g. `git diff <base>...HEAD > /tmp/wi-diff.patch`).
-   - On `routine` / `expedited` tiers, run change-tier check: `node harness/scripts/jev-tier-check.mjs --diff /tmp/wi-diff.patch --tier <routine|expedited>` (runs `loop.yaml` `path_floors` first, then Jev `tierChoice`; exit `2` escalates to `standard`).
-   - Whenever test files changed, run semantic test-weakening guard: `node harness/scripts/jev-test-guard.mjs --diff /tmp/wi-diff.patch [--spec-change "<declared spec change>"]` (3-zone gate: `allow`, `warn` for human confirmation, `block` on exit `2`).
+   - On `routine` / `expedited` tiers, run both change-tier check and proportionality guard:
+     - `node harness/scripts/jev-tier-check.mjs --diff /tmp/wi-diff.patch --tier <routine|expedited>` (runs `loop.yaml` `path_floors` first, then Jev `tierChoice`; exit `2` escalates to `standard`).
+     - `node harness/scripts/jev-proportionality-guard.mjs --diff /tmp/wi-diff.patch --tier <routine|expedited> [--target <target-id>]` (extracts TS AST symbols, import/call graph, `package.json` deps, and test metrics + Jev 3-zone gate; exit `2` blocks speculative abstractions or unnecessary dependencies unless overridden).
+   - Whenever test files changed, run semantic test-weakening & test-proportionality guard: `node harness/scripts/jev-test-guard.mjs --diff /tmp/wi-diff.patch [--target <target-id>] [--spec-change "<declared spec change>"]` (3-zone gate checking both assertion weakening and excessive/wrong-tier tests: `allow`, `warn` for human confirmation, `block` on exit `2`).
 3. **Context-less lens review (`gates.local.lens_review`: 1 default round, 2–4 conditional, 5+ human gate):**
    - Assemble prompts (passing key touched/contract `--anchor <path[#span][::note]>` refs and `--out <gate-dir>/prompts`): `node harness/scripts/lens-assemble.mjs review --phase build --target <target-id> --artifact /tmp/wi-diff.patch [--anchor <ref>...] --out <gate-dir>/prompts --round 1`.
    - Launch parallel read-only `lens-reviewer` workers (`spec-behavioral-correctness` + target lenses; `max_turns: 8`, `max_exploration_turns: 3`) and save collected findings to `<gate-dir>/findings.json`. In `agy`, invoke `swarm` (`action: "add"`) using `harness/generated/agy-swarm.json` and `kill` review workers immediately after the round.

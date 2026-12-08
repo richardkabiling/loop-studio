@@ -42,6 +42,16 @@ $defs:
       keep: { type: string }
       drop: { type: string }
 
+  proportionality_notes:
+    description: "Nullable list of concise proportionality guardrails."
+    oneOf:
+      - type: "null"
+      - type: array
+        minItems: 1
+        items:
+          type: string
+          minLength: 1
+
   phase_contract:
     type: object
     additionalProperties: false
@@ -66,6 +76,9 @@ $defs:
       vocabulary_style:
         type: string
         description: "Phase-specific vocabulary constraint injected into the reviewer subagent prompt."
+      proportionality_notes:
+        $ref: "#/$defs/proportionality_notes"
+        description: "Optional phase-craft proportionality guardrails (typically set on target-less phases like intent/plan/improve; omit or null on target-driven phases)."
       max_findings:
         type: integer
         minimum: 1
@@ -103,7 +116,7 @@ $defs:
       - id
       - name
       - description
-      - proportionality_note
+      - proportionality_notes
       - lenses
     properties:
       id:
@@ -114,9 +127,9 @@ $defs:
       description:
         type: string
         description: "Concise summary of what this deliverable target covers."
-      proportionality_note:
-        type: string
-        description: "Calibrates reviewer rigor for this target (e.g., internal tooling vs user-facing product)."
+      proportionality_notes:
+        $ref: "#/$defs/proportionality_notes"
+        description: "Calibrates reviewer and author rigor for this target (nullable string[])."
       max_findings:
         type: integer
         minimum: 1

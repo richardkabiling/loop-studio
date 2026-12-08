@@ -15,6 +15,7 @@ status: draft
 
 ## Root Cause & Promotion Rung Choice
 
+<!-- Apply repo & improve proportionality_notes: prefer the lowest effective rung and prune obsolete prose -->
 - **Why this rung:** <!-- Explain why a deterministic check/lint/guard was chosen (or why prose/skill is sufficient) -->
 - **Pruned rules (if any):** <!-- Redundant prose removed when promoting to code -->
 

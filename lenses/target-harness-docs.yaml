@@ -1,7 +1,9 @@
 id: harness-docs
 name: Harness Visual Infographic (LOOP.html)
 description: Standalone, self-contained single-file HTML infographic (LOOP.html) visually documenting Loop Studio's own SDLC harness workflow, change tiers, gates, targets, triage cascade, and four-tool architecture.
-proportionality_note: Offline-capable standalone HTML visual reference for solo developers and contributors opening LOOP.html directly in a browser. Prioritize visual clarity, factual sync with loop.yaml and AGENTS.md, zero external CDN or runtime dependencies, readable contrast, and keyboard/print usability—reject SPA build pipelines or heavy client frameworks.
+proportionality_notes:
+  - "Offline-capable standalone HTML visual reference for solo developers and contributors opening LOOP.html directly in a browser."
+  - "Prioritize visual clarity, factual sync with loop.yaml and AGENTS.md, zero external CDN or runtime dependencies, readable contrast, and keyboard/print usability—reject SPA build pipelines or heavy client frameworks."
 lenses:
   - doc-truth-source-sync
   - doc-audience-clarity

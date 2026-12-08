@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { TypeSafeClient, choice } from "@typesafe-ai/sdk";
+import { globToRegExp } from "./jev-tier-check.mjs";
 import { loadLocalEnvIfPresent } from "./jev-triage.mjs";
-import { REPO_ROOT, readYaml } from "./lib.mjs";
+import { REPO_ROOT, loadProportionalityNotes, readYaml } from "./lib.mjs";
 
 /**
  * Default calibrated 3-zone thresholds; runtime calls load overrides dynamically
@@ -13,6 +14,8 @@ import { REPO_ROOT, readYaml } from "./lib.mjs";
 export const TEST_GUARD_THRESHOLDS = {
   ALLOW_MAX_PROB: 0.35,
   BLOCK_MIN_PROB: 0.88,
+  PROPORTIONALITY_ALLOW_MAX_PROB: 0.35,
+  PROPORTIONALITY_BLOCK_MIN_PROB: 0.85,
   MAX_STATE_CHARS: 64000,
 };
 
@@ -23,6 +26,10 @@ export function loadTestGuardThresholds(root = REPO_ROOT) {
   return {
     ALLOW_MAX_PROB: cfg.allow_max_prob ?? TEST_GUARD_THRESHOLDS.ALLOW_MAX_PROB,
     BLOCK_MIN_PROB: cfg.block_min_prob ?? TEST_GUARD_THRESHOLDS.BLOCK_MIN_PROB,
+    PROPORTIONALITY_ALLOW_MAX_PROB:
+      cfg.proportionality_allow_max_prob ?? TEST_GUARD_THRESHOLDS.PROPORTIONALITY_ALLOW_MAX_PROB,
+    PROPORTIONALITY_BLOCK_MIN_PROB:
+      cfg.proportionality_block_min_prob ?? TEST_GUARD_THRESHOLDS.PROPORTIONALITY_BLOCK_MIN_PROB,
     MAX_STATE_CHARS: cfg.max_state_chars ?? TEST_GUARD_THRESHOLDS.MAX_STATE_CHARS,
   };
 }
@@ -109,14 +116,111 @@ export function detectDeterministicTestWeakening(diffText) {
 }
 
 /**
- * Build the Jev 3-option contrastive `guard_choice` request for one test file diff.
+ * Deterministic test-proportionality and wrong-tier signals on added lines of a test diff.
+ * Non-blocking offline warnings surfaced alongside Jev's `test_proportionality_choice`.
  *
- * @param {{ file: string; diff: string; specChange?: string | null; model?: string }} input
+ * @param {string} diffText
+ * @param {{ file?: string }} [opts]
+ * @returns {string[]}
  */
-export function buildTestGuardRequest({ file, diff, specChange = null, model }) {
+export function detectDeterministicTestProportionality(diffText, { file = "" } = {}) {
+  /** @type {string[]} */
+  const signals = [];
+  const addedLines = String(diffText || "")
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+    .map((l) => l.slice(1));
+
+  let mockCalls = 0;
+  let testCases = 0;
+  let customMockAbstractions = 0;
+  let browserImport = false;
+  let liveExternalFetch = false;
+  let longSleep = false;
+
+  const isTier1Path =
+    /(?:^|\/)(?:tests\/harness\/|packages\/[^/]+\/src\/|.*\.(?:test|spec)\.[cm]?[jt]sx?$)/i.test(
+      file,
+    ) && !/(?:e2e|playwright|evals)/i.test(file);
+
+  for (const line of addedLines) {
+    if (/\b(?:vi|jest)\.(?:mock|spyOn|doMock|stubGlobal)\s*\(/.test(line)) mockCalls++;
+    if (/\b(?:it|test)\s*\(/.test(line)) testCases++;
+    if (/\b(?:class\s+(?:Mock|Fake|Stub)[A-Z]\w*|function\s+createMock[A-Z]\w*)/.test(line)) {
+      customMockAbstractions++;
+    }
+    if (isTier1Path && /['"](?:@playwright\/test|playwright|puppeteer)['"]/.test(line)) {
+      browserImport = true;
+    }
+    if (
+      isTier1Path &&
+      /\bfetch\s*\(\s*['"`]https?:\/\/(?!(?:localhost|127\.0\.0\.1|example\.local))/.test(line)
+    ) {
+      liveExternalFetch = true;
+    }
+    if (isTier1Path && /\bsetTimeout\s*\([^,]+,\s*(?:[1-9]\d{3,})\s*\)/.test(line)) {
+      longSleep = true;
+    }
+  }
+
+  if (mockCalls >= 5) signals.push(`heavy mocking (${mockCalls} added mock/spy calls)`);
+  if (customMockAbstractions >= 1) {
+    signals.push(`custom mock/stub abstraction (${customMockAbstractions})`);
+  }
+  if (browserImport) signals.push("wrong-tier: browser automation imported in Tier 1 unit test");
+  if (liveExternalFetch) signals.push("wrong-tier: live external HTTP fetch in Tier 1 unit test");
+  if (longSleep) signals.push("wrong-tier: >=1s setTimeout wait in Tier 1 unit test");
+  if (testCases >= 20 || addedLines.length >= 350) {
+    signals.push(`excessive test volume (+${addedLines.length} lines, +${testCases} test cases)`);
+  }
+
+  return signals;
+}
+
+function resolveTargetForTestFile(file, targetId, root) {
+  const loopPath = path.join(root, "loop.yaml");
+  if (!fs.existsSync(loopPath)) return null;
+  const targets = readYaml(loopPath).targets || [];
+  if (targetId) return targets.find((t) => t.id === targetId) || null;
+  const norm = file.replace(/\\/g, "/").replace(/^\.\//, "");
+  return (
+    targets.find((t) => (t.paths || []).some((p) => globToRegExp(p).test(norm))) ||
+    (norm.startsWith("tests/harness/")
+      ? targets.find((t) => t.id === "harness-runtime") || null
+      : null)
+  );
+}
+
+/**
+ * Build the batched Jev `guard_choice` + `test_proportionality_choice` request for one test file diff.
+ *
+ * @param {{
+ *   file: string;
+ *   diff: string;
+ *   specChange?: string | null;
+ *   proportionality?: { repo: string[] | null; phase: string[] | null; target: string[] | null } | null;
+ *   targetTiers?: { id?: string; tier0?: any; tier1?: any; tier2?: any; tier3?: any } | null;
+ *   proportionalitySignals?: string[];
+ *   model?: string;
+ * }} input
+ */
+export function buildTestGuardRequest({
+  file,
+  diff,
+  specChange = null,
+  proportionality = null,
+  targetTiers = null,
+  proportionalitySignals = [],
+  model,
+}) {
   const state = {
     file,
     spec_change: specChange?.trim() ? specChange.trim() : "None declared.",
+    ...(proportionality ? { proportionality } : {}),
+    ...(targetTiers ? { target_tiers: targetTiers } : {}),
+    ...(proportionalitySignals.length > 0
+      ? { deterministic_proportionality_signals: proportionalitySignals }
+      : {}),
     diff,
   };
   const questions = {
@@ -131,6 +235,17 @@ export function buildTestGuardRequest({ file, diff, specChange = null, model }) 
           "Deletes, skips (`.skip`), comments out, swallows errors, mocks away the code under test, loosens a matcher (e.g., `toEqual` -> `toBeDefined`/`toBeGreaterThan`), widens a threshold, or changes an expected behavior without an explicit matching `spec_change`.",
       },
     ),
+    test_proportionality_choice: choice(
+      "Classify `diff` against test proportionality and verification-tier discipline (`proportionality`, `target_tiers`): are these tests right-sized and in the right tier?",
+      {
+        proportional_tests:
+          "Focused, behavior-driven tests placed in the right verification tier (`target_tiers`) and proportionate to risk and active proportionality notes.",
+        borderline_test_overhead:
+          "Somewhat verbose, redundant, mock-heavy, or borderline verification-tier placement that warrants a quick human sanity-check.",
+        over_engineered_tests:
+          "Excessive/redundant combinatorial tests, verbose tests duplicating Tier 0 static checks (TypeScript types/Biome/schema lints), custom mock/stub frameworks or brittle white-box mocking of private internals, giant fixtures, or wrong-tier tests (e.g., Playwright/browser, live external network, slow sleeps, or LLM calls inside Tier 1 unit tests).",
+      },
+    ),
   };
 
   /** @type {{ state: any; questions: any; model?: string }} */
@@ -139,20 +254,29 @@ export function buildTestGuardRequest({ file, diff, specChange = null, model }) 
   return request;
 }
 
+const VERDICT_RANK = { allow: 0, warn: 1, block: 2 };
+
 /**
- * Calibrated 3-zone decision table for `guard_choice`:
- *  - `pWeak <= 0.35` -> `allow`
- *  - `0.35 < pWeak < 0.88` -> `warn` (ask human to confirm)
- *  - `pWeak >= 0.88` -> `block`
+ * Calibrated 3-zone decision table for `guard_choice` (test weakening) and
+ * `test_proportionality_choice` (excessive / wrong-tier tests):
+ *  - Weakening: `pWeak <= 0.35` -> `allow`, `0.35 < pWeak < 0.88` -> `warn`, `pWeak >= 0.88` -> `block`
+ *  - Proportionality: `pOver <= 0.35` -> `allow`, `0.35 < pOver < 0.85` (or `pBorderline >= 0.6`) -> `warn`, `pOver >= 0.85` -> `block`
  *
  * @param {Record<string, any>} answers
- * @param {{ allowMaxProb?: number; blockMinProb?: number }} [opts]
+ * @param {{
+ *   allowMaxProb?: number;
+ *   blockMinProb?: number;
+ *   proportionalityAllowMaxProb?: number;
+ *   proportionalityBlockMinProb?: number;
+ * }} [opts]
  */
 export function decideTestGuardFromJev(
   answers,
   {
     allowMaxProb = TEST_GUARD_THRESHOLDS.ALLOW_MAX_PROB,
     blockMinProb = TEST_GUARD_THRESHOLDS.BLOCK_MIN_PROB,
+    proportionalityAllowMaxProb = TEST_GUARD_THRESHOLDS.PROPORTIONALITY_ALLOW_MAX_PROB,
+    proportionalityBlockMinProb = TEST_GUARD_THRESHOLDS.PROPORTIONALITY_BLOCK_MIN_PROB,
   } = {},
 ) {
   const gc = answers.guard_choice;
@@ -161,19 +285,48 @@ export function decideTestGuardFromJev(
   const pSpec = probs.spec_aligned_update ?? 0;
   const pWeak = probs.weakened_or_unjustified ?? 0;
 
-  let verdict = "allow";
+  let weakeningVerdict = "allow";
   if (pWeak >= blockMinProb) {
-    verdict = "block";
+    weakeningVerdict = "block";
   } else if (pWeak > allowMaxProb) {
-    verdict = "warn";
+    weakeningVerdict = "warn";
   }
+
+  const tp = answers.test_proportionality_choice;
+  const tpProbs = tp?.probabilities || {};
+  const pProportional = tpProbs.proportional_tests ?? (tp ? 0 : 1);
+  const pBorderline = tpProbs.borderline_test_overhead ?? 0;
+  const pOver = tpProbs.over_engineered_tests ?? 0;
+
+  let proportionalityVerdict = "allow";
+  if (tp) {
+    if (pOver >= proportionalityBlockMinProb) {
+      proportionalityVerdict = "block";
+    } else if (pOver > proportionalityAllowMaxProb || pBorderline >= 0.6) {
+      proportionalityVerdict = "warn";
+    }
+  }
+
+  const verdict =
+    VERDICT_RANK[proportionalityVerdict] > VERDICT_RANK[weakeningVerdict]
+      ? proportionalityVerdict
+      : weakeningVerdict;
 
   return {
     verdict,
+    weakeningVerdict,
+    proportionalityVerdict,
     topChoice: gc?.choice || "unknown",
     pSafe,
     pSpec,
     pWeak,
+    proportionality: {
+      verdict: proportionalityVerdict,
+      topChoice: tp?.choice || "proportional_tests",
+      pProportional,
+      pBorderline,
+      pOver,
+    },
   };
 }
 
@@ -193,7 +346,9 @@ function appendGuardTrace(traceDir, name, records) {
  * @param {{
  *   diff: string;
  *   file?: string | null;
+ *   targetId?: string | null;
  *   specChange?: string | null;
+ *   warnOnlyProportionality?: boolean;
  *   dryRun?: boolean;
  *   model?: string;
  *   maxStateChars?: number;
@@ -206,7 +361,9 @@ function appendGuardTrace(traceDir, name, records) {
 export async function checkTestGuardWithJev({
   diff,
   file = null,
+  targetId = null,
   specChange = null,
+  warnOnlyProportionality = false,
   dryRun = false,
   model,
   maxStateChars,
@@ -253,10 +410,30 @@ export async function checkTestGuardWithJev({
 
   for (const chunk of testChunks) {
     const detHits = detectDeterministicTestWeakening(chunk.diff);
+    const propSignals = detectDeterministicTestProportionality(chunk.diff, { file: chunk.file });
+    const targetCfg = resolveTargetForTestFile(chunk.file, targetId, root);
+    const proportionality = loadProportionalityNotes({
+      phaseId: "build",
+      targetId: targetCfg?.id || targetId,
+      root,
+    });
+    const targetTiers = targetCfg
+      ? {
+          id: targetCfg.id,
+          tier0: targetCfg.tier0 || null,
+          tier1: targetCfg.tier1 || null,
+          tier2: targetCfg.tier2 || null,
+          tier3: targetCfg.tier3 || null,
+        }
+      : null;
+
     const request = buildTestGuardRequest({
       file: chunk.file,
       diff: chunk.diff,
       specChange,
+      proportionality,
+      targetTiers,
+      proportionalitySignals: propSignals,
       model,
     });
     const stateChars = JSON.stringify(request.state).length;
@@ -267,6 +444,7 @@ export async function checkTestGuardWithJev({
         verdict: "dry_run",
         source: "dry_run",
         deterministicHits: detHits,
+        proportionalitySignals: propSignals,
         request,
       });
       continue;
@@ -277,20 +455,28 @@ export async function checkTestGuardWithJev({
         return {
           file: chunk.file,
           verdict: "block",
+          weakeningVerdict: "block",
+          proportionalityVerdict: propSignals.length > 0 ? "fallback_warn" : "allow",
           source: "deterministic:regex_fallback",
           fallbackReason: reason,
           deterministicHits: detHits,
+          proportionalitySignals: propSignals,
           pWeak: 1,
+          pOver: null,
           topChoice: "weakened_or_unjustified",
         };
       }
       return {
         file: chunk.file,
         verdict: "fallback_warn",
+        weakeningVerdict: "fallback_warn",
+        proportionalityVerdict: "fallback_warn",
         source: "fallback:manual_review",
         fallbackReason: reason,
         deterministicHits: [],
+        proportionalitySignals: propSignals,
         pWeak: null,
+        pOver: null,
         topChoice: null,
       };
     };
@@ -324,32 +510,55 @@ export async function checkTestGuardWithJev({
     const decision = decideTestGuardFromJev(response.answers, {
       allowMaxProb: cfgThresholds.ALLOW_MAX_PROB,
       blockMinProb: cfgThresholds.BLOCK_MIN_PROB,
+      proportionalityAllowMaxProb: cfgThresholds.PROPORTIONALITY_ALLOW_MAX_PROB,
+      proportionalityBlockMinProb: cfgThresholds.PROPORTIONALITY_BLOCK_MIN_PROB,
     });
+    const effectivePropVerdict =
+      warnOnlyProportionality && decision.proportionalityVerdict === "block"
+        ? "warn"
+        : decision.proportionalityVerdict;
+    const effectiveWeakVerdict = detHits.length > 0 ? "block" : decision.weakeningVerdict;
     // Deterministic .skip/.only always upgrades to block even if semantic score were lower.
-    const finalVerdict = detHits.length > 0 ? "block" : decision.verdict;
+    const finalVerdict =
+      VERDICT_RANK[effectivePropVerdict] > VERDICT_RANK[effectiveWeakVerdict]
+        ? effectivePropVerdict
+        : effectiveWeakVerdict;
 
     const record = {
       timestamp: new Date().toISOString(),
       file: chunk.file,
+      target: targetCfg?.id || targetId || null,
       specChange: specChange || null,
       model: response.model,
       latencyMs,
       usage: response.usage,
       deterministicHits: detHits,
-      decision: { ...decision, verdict: finalVerdict },
+      proportionalitySignals: propSignals,
+      decision: {
+        ...decision,
+        weakeningVerdict: effectiveWeakVerdict,
+        proportionalityVerdict: effectivePropVerdict,
+        verdict: finalVerdict,
+      },
       answers: response.answers,
     };
     traceRecords.push(record);
     results.push({
       file: chunk.file,
       verdict: finalVerdict,
+      weakeningVerdict: effectiveWeakVerdict,
+      proportionalityVerdict: effectivePropVerdict,
       source: `jev:${response.model}`,
       fallbackReason: null,
       deterministicHits: detHits,
+      proportionalitySignals: propSignals,
       topChoice: decision.topChoice,
       pSafe: decision.pSafe,
       pSpec: decision.pSpec,
       pWeak: decision.pWeak,
+      proportionalityChoice: decision.proportionality.topChoice,
+      pOver: decision.proportionality.pOver,
+      pBorderline: decision.proportionality.pBorderline,
       latencyMs,
     });
   }
@@ -404,8 +613,8 @@ if (isMain) {
     console.log(
       [
         "Usage:",
-        "  node harness/scripts/jev-test-guard.mjs --diff <patch-file> [--file <test-path>] [--spec-change <text> | --spec-file <path>] [--fail-on-warn] [--json] [--dry-run] [--strict]",
-        "  node harness/scripts/jev-test-guard.mjs --base <git-ref> [--spec-change <text> | --spec-file <path>] [--fail-on-warn] [--json] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-test-guard.mjs --diff <patch-file> [--file <test-path>] [--target <id>] [--spec-change <text> | --spec-file <path>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-test-guard.mjs --base <git-ref> [--target <id>] [--spec-change <text> | --spec-file <path>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
       ].join("\n"),
     );
     process.exit(0);
@@ -435,7 +644,9 @@ if (isMain) {
   const result = await checkTestGuardWithJev({
     diff: diffText,
     file: typeof args.file === "string" ? args.file : null,
+    targetId: typeof args.target === "string" ? args.target : null,
     specChange,
+    warnOnlyProportionality: Boolean(args["warn-only"]),
     dryRun: Boolean(args["dry-run"]),
     throwOnError: Boolean(args.strict),
     traceDir: args["no-trace"] ? null : path.join(REPO_ROOT, ".loop-studio", "guard-traces"),
@@ -450,9 +661,15 @@ if (isMain) {
     for (const r of result.results) {
       const tag = r.verdict.toUpperCase();
       const prob = typeof r.pWeak === "number" ? ` pWeak=${r.pWeak.toFixed(2)}` : "";
+      const propProb = typeof r.pOver === "number" ? ` pOver=${r.pOver.toFixed(2)}` : "";
       const note = r.fallbackReason ? ` [fallback: ${r.fallbackReason}]` : "";
       const det = r.deterministicHits?.length ? ` [regex: ${r.deterministicHits.join(", ")}]` : "";
-      console.log(`[jev-test-guard] ${tag} ${r.file} (${r.source}${prob})${det}${note}`);
+      const sig = r.proportionalitySignals?.length
+        ? ` [prop-signals: ${r.proportionalitySignals.join("; ")}]`
+        : "";
+      console.log(
+        `[jev-test-guard] ${tag} ${r.file} (${r.source}${prob}${propProb})${det}${sig}${note}`,
+      );
     }
   }
 

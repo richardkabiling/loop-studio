@@ -14,9 +14,26 @@ Review the supplied artifact for phase `{{phase.id}}` ({{phase.name}}){{#if targ
 - Inspect the anchored file references below before exploring any other repo files.
 {{/if}}
 - Flag gaps or contradictions that the artifacts, anchors, and repo together leave open.
+{{#if repo.proportionality_notes}}
+- Repo proportionality:
+{{#each repo.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
+{{#if phase.proportionality_notes}}
+- Phase proportionality:
+{{#each phase.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
 {{#if target}}
 - Target scope: {{target.description}}
-- Proportionality: {{target.proportionality_note}}
+{{#if target.proportionality_notes}}
+- Target proportionality:
+{{#each target.proportionality_notes}}
+  - {{this}}
+{{/each}}
+{{/if}}
 {{/if}}
 
 ## Supplied artifacts

@@ -1,7 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { REPO_ROOT, parseFrontmatter, readText, readYaml } from "./lib.mjs";
+import {
+  REPO_ROOT,
+  loadProportionalityNotes,
+  normalizeProportionalityNotes,
+  parseFrontmatter,
+  readText,
+  readYaml,
+} from "./lib.mjs";
+
+function appendProportionalityLines(lines, { repoNotes, phaseNotes, target }) {
+  if (repoNotes.length > 0) {
+    lines.push("- Repo proportionality:");
+    for (const note of repoNotes) lines.push(`  - ${note}`);
+  }
+  if (phaseNotes.length > 0) {
+    lines.push("- Phase proportionality:");
+    for (const note of phaseNotes) lines.push(`  - ${note}`);
+  }
+  if (target) {
+    lines.push(`- Target scope: ${target.description}`);
+    const targetNotes = normalizeProportionalityNotes(target.proportionality_notes);
+    if (targetNotes.length > 0) {
+      lines.push("- Target proportionality:");
+      for (const note of targetNotes) lines.push(`  - ${note}`);
+    }
+  }
+}
 
 export function loadLensReviewConfig(phaseId = null, root = REPO_ROOT) {
   const defaults = {
@@ -276,6 +302,8 @@ export function assembleReviewPrompts({
   const agentBudget = loadAgentTurnBudget("lens-reviewer", 8, 3, root);
   const resolvedMaxTurns = maxTurns ?? agentBudget.maxTurns;
   const resolvedMaxExplore = maxExplorationTurns ?? agentBudget.maxExplorationTurns;
+  const repoNotes = loadProportionalityNotes({ root }).repo || [];
+  const phaseNotes = normalizeProportionalityNotes(phase.proportionality_notes);
 
   return lenses.map((lens) => {
     const siblings = lenses.filter((l) => l.id !== lens.id);
@@ -299,10 +327,7 @@ export function assembleReviewPrompts({
     lines.push(
       "- Flag gaps or contradictions that the artifacts, anchors, and repo together leave open.",
     );
-    if (target) {
-      lines.push(`- Target scope: ${target.description}`);
-      lines.push(`- Proportionality: ${target.proportionality_note}`);
-    }
+    appendProportionalityLines(lines, { repoNotes, phaseNotes, target });
     lines.push("");
     lines.push("## Supplied artifacts");
     lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
@@ -468,6 +493,8 @@ export function assembleJudgePrompt({
   const agentBudget = loadAgentTurnBudget("triage-judge", 6, 2, root);
   const resolvedMaxTurns = maxTurns ?? agentBudget.maxTurns;
   const resolvedMaxExplore = maxExplorationTurns ?? agentBudget.maxExplorationTurns;
+  const repoNotes = loadProportionalityNotes({ root }).repo || [];
+  const phaseNotes = normalizeProportionalityNotes(phase.proportionality_notes);
 
   const lines = [];
   lines.push(
@@ -481,10 +508,8 @@ export function assembleJudgePrompt({
   lines.push(
     `- Turn & exploration budget: stay within ${resolvedMaxTurns} total turns and at most ${resolvedMaxExplore} exploration turns inspecting other repo files to verify specific claims. Batch parallel reads per turn and reserve your final turn for valid JSON output.`,
   );
-  if (target) {
-    lines.push(`- Target scope: ${target.description}`);
-    lines.push(`- Proportionality: ${target.proportionality_note}`);
-  }
+  lines.push("- Score strictly from verified evidence, the phase contract, and the rubric below.");
+  appendProportionalityLines(lines, { repoNotes, phaseNotes, target });
   lines.push("");
   lines.push("## Supplied artifacts");
   lines.push(`- Primary artifact (\`${phase.artifact_under_review}\`): ${artifactPath}`);
@@ -495,6 +520,21 @@ export function assembleJudgePrompt({
     lines.push("## Anchors & reference files");
     for (const a of parsedAnchors) {
       lines.push(`- \`${a.ref}\`${a.note ? ` — ${a.note}` : ""}`);
+    }
+  }
+  lines.push("");
+  lines.push("## Phase contract");
+  lines.push(`- Core question: ${phase.core_question}`);
+  lines.push("- Ceiling (settled upstream — findings re-litigating this are `drop`):");
+  for (const c of phase.guardrails?.ceiling || []) lines.push(`  - ${c}`);
+  lines.push("- Floor (out of phase — valid downstream concerns are `downstream_drift`):");
+  for (const f of phase.guardrails?.floor || []) lines.push(`  - ${f}`);
+  if (phase.self_filters?.length) {
+    lines.push(
+      "- Self-filters (reviewers should leave these out. Score a match `downstream_drift` when the concern is real and a later phase must still settle or test it, and `drop` when nothing is left to settle):",
+    );
+    for (const sf of phase.self_filters) {
+      lines.push(`  - **${sf.name}:** ${sf.drop_if}`);
     }
   }
   lines.push("");

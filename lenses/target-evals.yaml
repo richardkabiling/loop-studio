@@ -1,7 +1,9 @@
 id: evals
 name: Evals & Sample Repo Fixtures
 description: Proof suite of sample repo fixtures and behavioral eval checks verifying explore, discover, generate, and rendered loops.
-proportionality_note: Proof suite (sample repos in fixtures/ and eval checks) verifying that Loop Studio's skills and generated loops genuinely work. Prioritize test validity (fails when the feature breaks), fixture realism, and repeatable cost-bounded execution.
+proportionality_notes:
+  - "Proof suite (sample repos in fixtures/ and eval checks) verifying that Loop Studio's skills and generated loops genuinely work."
+  - "Prioritize test validity (fails when the feature breaks), fixture realism, and repeatable cost-bounded execution."
 lenses:
   - eval-validity-fixtures
   - eval-determinism-hermeticity

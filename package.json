@@ -14,6 +14,7 @@
     "lens:assemble": "node harness/scripts/lens-assemble.mjs",
     "lens:jev": "node harness/scripts/jev-triage.mjs",
     "jev:tier-check": "node harness/scripts/jev-tier-check.mjs",
+    "jev:proportionality-guard": "node harness/scripts/jev-proportionality-guard.mjs",
     "jev:test-guard": "node harness/scripts/jev-test-guard.mjs",
     "context:pack": "node harness/scripts/context-pack.mjs",
     "lint:rubrics": "node harness/scripts/lint-rubrics.mjs",

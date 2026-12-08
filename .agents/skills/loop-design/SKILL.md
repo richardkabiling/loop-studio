@@ -12,14 +12,14 @@ Run once per affected target listed in `intent.md` (independent targets can run 
 
 ## 1. Grill (Required)
 
-- Assemble target context pack: `node harness/scripts/context-pack.mjs --phase design --epic <slug> --target <target-id>`.
+- Assemble target context pack: `node harness/scripts/context-pack.mjs --phase design --epic <slug> --target <target-id>` (review its `proportionality` notes for `repo` + `target`).
 - Run `researcher` (`/research`) against primary sources for unfamiliar APIs/tools, and `/prototype` in a throwaway scratch space if a high-risk UI or state-model seam needs validation.
-- Use **`grilling`** (and `codebase-design` for deep module seams) until all conceptual interfaces, contracts, boundaries, and failure modes for `<target-id>` are settled.
-- Respect proportionality (`lenses/target-<target-id>.yaml` `proportionality_note`) and stay above code-level implementation details.
+- Use **`grilling`** (and `codebase-design` for deep module seams) until all conceptual interfaces, contracts, boundaries, failure modes, and verification tiers (`tier0`–`tier3` in `loop.yaml`) for `<target-id>` are settled.
+- Respect the active `proportionality_notes` (`loop.yaml` `harness.proportionality_notes` + `lenses/target-<target-id>.yaml` `proportionality_notes`), assign verification to the right tier (no Tier 2/3 tests for Tier 0/1 logic, no unit-test bloat duplicating Tier 0 linters), and stay above code-level implementation details.
 
 ## 2. Write (Required)
 
-- Write `docs/sdlc/<epic-id>-<slug>/design/<target-id>.md` using `harness/templates/design.md`, explicitly mapping every relevant `AC-###` ID from `intent.md`.
+- Write `docs/sdlc/<epic-id>-<slug>/design/<target-id>.md` using `harness/templates/design.md`, explicitly mapping every relevant `AC-###` ID from `intent.md`, documenting `## Proportionality & Scope`, and placing each check in its appropriate `loop.yaml` verification tier.
 - Record an ADR under `docs/sdlc/<epic-id>-<slug>/adr/` for any hard-to-reverse decision.
 
 ## 3. Local Gate (Required)

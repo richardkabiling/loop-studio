@@ -1,7 +1,9 @@
 id: skill-entrypoint
 name: Entrypoint Skill (/loop-studio) & Tool Installation
 description: Entrypoint skill (/loop-studio) and four-tool packaging layer handling install, state detection, routing, and resume.
-proportionality_note: Meta-level local skill and packaging layer that installs Loop Studio across Claude Code, Cursor, Codex, and Antigravity and routes /loop-studio to the next unfinished step. Prioritize zero-friction local install, four-tool parity, and crisp resumable routing—not cloud package registries or runtime frameworks.
+proportionality_notes:
+  - "Meta-level local skill and packaging layer that installs Loop Studio across Claude Code, Cursor, Codex, and Antigravity and routes /loop-studio to the next unfinished step."
+  - "Prioritize zero-friction local install, four-tool parity, and crisp resumable routing—not cloud package registries or runtime frameworks."
 lenses:
   - four-tool-portability
   - handoff-resume-lifecycle

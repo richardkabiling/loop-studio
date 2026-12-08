@@ -59,8 +59,9 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
         id: "server",
         name: "Local Server",
         description: "Localhost server",
-        proportionality_note: "Single-user localhost only",
+        proportionality_notes: ["Single-user localhost only"],
       },
+      repoProportionalityNotes: ["Solo-maintained local developer tooling."],
       artifactText: "# Design: Server\nBinds 0.0.0.0",
       supportingArtifacts: { "docs/sdlc/001/intent.md": "- **AC-001:** Bind 127.0.0.1 only." },
       finding: {
@@ -75,6 +76,12 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     });
 
     expect(state.target?.name).toBe("Local Server");
+    expect(state.target?.proportionality_notes).toEqual(["Single-user localhost only"]);
+    expect(state.proportionality).toEqual({
+      repo: ["Solo-maintained local developer tooling."],
+      phase: null,
+      target: ["Single-user localhost only"],
+    });
     expect(state.review_finding.evidence).toBe("Binds 0.0.0.0");
     expect(state.supporting_artifacts?.["docs/sdlc/001/intent.md"]).toContain("AC-001");
 
