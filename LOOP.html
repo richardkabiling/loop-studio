@@ -950,7 +950,7 @@
 
       <div class="panel">
         <!-- SVG Loop Diagram -->
-        <div class="diagram-frame" role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, with a shortcut from Routine, Expedited, or Emergency changes directly to Build.">
+        <div class="diagram-frame" role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, with post-approval Epic filing after Intent local gate approval, post-approval Work Item filing after Plan local gate approval, gate local telemetry publishing, and a shortcut from Routine, Expedited, or Emergency changes directly to Build.">
           <svg viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -984,7 +984,7 @@
             <rect x="20" y="58" width="182" height="84" rx="10" fill="#f3eefe" stroke="#6d28d9" stroke-width="2" />
             <text x="34" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#6d28d9">PHASE 1 · REASONING</text>
             <text x="34" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">1. Intent</text>
-            <text x="34" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">intent.md + Epic Issue</text>
+            <text x="34" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">intent.md → OK: Epic #N</text>
 
             <!-- Phase 2: Design -->
             <rect x="250" y="58" width="182" height="84" rx="10" fill="#e6f6f4" stroke="#0f766e" stroke-width="2" />
@@ -996,7 +996,7 @@
             <rect x="480" y="58" width="182" height="84" rx="10" fill="#fef3e2" stroke="#b45309" stroke-width="2" />
             <text x="494" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b45309">PHASE 3 · REASONING</text>
             <text x="494" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">3. Plan</text>
-            <text x="494" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">plan.md + work-items.json</text>
+            <text x="494" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">plan.md → OK: WI issues</text>
 
             <!-- Phase 4: Build -->
             <rect x="710" y="58" width="182" height="84" rx="10" fill="#fcebf3" stroke="#be185d" stroke-width="2" />
@@ -1035,7 +1035,8 @@
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
-              <strong>Lenses (max 3):</strong> problem-value, scenarios-outcomes, policy-invariants, scope-assumptions
+              <strong>Lenses (max 3):</strong> problem-value, scenarios-outcomes, policy-invariants, scope-assumptions<br />
+              <strong>Post-approval:</strong> file Epic Issue (<code>telemetry:file-issue</code>) + publish <code>gate: local</code> telemetry
             </div>
           </article>
 
@@ -1077,7 +1078,8 @@
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
-              <strong>Lenses (max 5):</strong> traceability, dependencies-parallelism, slicing-agent-readiness, verification-shippability
+              <strong>Lenses (max 5):</strong> traceability, dependencies-parallelism, slicing-agent-readiness, verification-shippability<br />
+              <strong>Post-approval:</strong> file WI child issues (<code>telemetry:file-issue</code>) + publish <code>gate: local</code> telemetry to Epic
             </div>
           </article>
 
@@ -1098,7 +1100,8 @@
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>check:tier0</code>, <code>test:tier1</code><br />
-              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional inline confirm on non-standard tiers</em>
+              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional inline confirm on non-standard tiers</em><br />
+              <strong>Telemetry &amp; PR:</strong> <code>gate: local</code> to WI Issue (PR fallback if ticketless), managed PR evidence, <code>gate: distributed</code> on merge
             </div>
           </article>
 
@@ -1261,7 +1264,7 @@
       </div>
 
       <div class="panel">
-        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble with anchors and parallel read-only lens reviewers, System-1 Jev dedupe and primary argmax triage, System-2 triage judge hard fallback only, deterministic triage.yaml routing, and explicit human approval.">
+        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble with anchors and parallel read-only lens reviewers, System-1 Jev dedupe and primary argmax triage, System-2 triage judge hard fallback only, deterministic triage.yaml routing, and explicit human approval followed by post-approval Loop Receipt and JSON v1 telemetry publishing or offline queueing.">
           <svg viewBox="0 0 1140 165" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1313,8 +1316,8 @@
             <rect x="998" y="24" width="132" height="94" rx="8" fill="#161b22" stroke="#161b22" stroke-width="1.8" />
             <text x="1010" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#cbd5e1">6. STOP GATE</text>
             <text x="1010" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#ffffff">Human OK</text>
-            <text x="1010" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Loop receipt →</text>
-            <text x="1010" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Approve / PR</text>
+            <text x="1010" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Approve → File &amp;</text>
+            <text x="1010" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Publish / Queue</text>
 
             <!-- Round cap annotation -->
             <path d="M 891 118 L 891 146 L 291 146 L 291 122" fill="none" stroke="#be185d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr2)" />
@@ -1412,6 +1415,61 @@
           </ul>
         </div>
       </div>
+      <!-- Telemetry Publishing vs Offline Queue / Fail-Closed Hygiene Split -->
+      <div class="grid-2" style="margin-top:16px;">
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Post-Approval Ticket Telemetry (JSON v1)</strong>
+            <span class="badge badge-enforced">● Issue-First Single-Count</span>
+          </div>
+          <ul class="check-list">
+            <li>
+              <div>
+                <strong>Loop Receipt + Collapsed JSON v1</strong> (<code>schema_version: "1.0"</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Published via <code>npm run telemetry:publish</code> with marker <code>&lt;!-- loop-studio:telemetry v1 milestone:&lt;id&gt; --&gt;</code> (idempotent PATCH on retry; chronological POST on revision or gate change).</span>
+              </div>
+              <span class="badge badge-enforced">ADR-001</span>
+            </li>
+            <li>
+              <div>
+                <strong>Issue-First Canonical Precedence</strong> (<code>loop.yaml</code> <code>telemetry:</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Publishes exclusively to the linked Issue (Epic for <code>intent</code>/<code>design</code>/<code>plan</code> &amp; <code>spec/*</code> PRs; Work Item for <code>build</code> &amp; linked <code>improve</code>). Falls back to PR only when ticketless; standalone <code>improve</code> notes skip cleanly.</span>
+              </div>
+              <span class="badge badge-enforced">Zero Double-Count</span>
+            </li>
+            <li>
+              <div>
+                <strong>Direct Gate Ingestion &amp; 3-State Metrics</strong><br />
+                <span style="font-size:12px; color:var(--ink-muted);">Ingests <code>jev-result.json</code>, <code>route</code>, and guard JSON directly (value / <code>"n/a"</code> / <code>null</code>; never fabricates unexposed metrics). Raw <code>.loop-studio/</code> JSONL traces remain local.</span>
+              </div>
+              <span class="badge badge-opt">4-Tool Parity</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong>Resilience Split: Offline Queue vs. Fail-Closed Hygiene</strong>
+            <span class="badge badge-opt">● Worktree-Safe</span>
+          </div>
+          <ul class="check-list">
+            <li>
+              <div>
+                <strong>Offline / Deferred Queue (Non-Blocking)</strong> (<code>.loop-studio/publish-queue/</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Shared via <code>git rev-parse --git-common-dir</code> and serialized by <code>.flush.lock</code>. Queued <code>create-issue</code> &amp; <code>publish-telemetry</code> items auto-flush chronologically on later commands or via <code>npm run telemetry:flush</code>, isolating per-item remote failures.</span>
+              </div>
+              <span class="badge badge-enforced">Auto-Flush</span>
+            </li>
+            <li>
+              <div>
+                <strong>Fail-Closed Payload Hygiene (Exit <code>3</code>)</strong> (<code>telemetry-hygiene.mjs</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">Secrets/tokens (shared with <code>lint:secrets</code>), absolute user paths, raw diffs/JSONL dumps, or byte-cap breaches (<code>16 KB</code> telemetry / <code>24 KB</code> evidence) are hard-blocked and <strong>excluded from the queue</strong> until remediated—without revoking local approval.</span>
+              </div>
+              <span class="badge badge-floor">Excluded</span>
+            </li>
+          </ul>
+        </div>
+      </div>
     </section>
 
     <!-- SECTION 4: PLANNING, BRANCHING & CI -->
@@ -1429,7 +1487,7 @@
       <div class="grid-2">
         <div class="panel">
           <strong>3-Level Planning &amp; Hybrid Branching</strong>
-          <div class="diagram-frame" style="margin-top:12px;" role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, and optional spec PR branches for non-build phases.">
+          <div class="diagram-frame" style="margin-top:12px;" role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, optional spec PR branches for non-build phases, and post-approval Epic and Work Item issue hierarchy.">
             <svg viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
               <!-- Main branch line -->
               <line x1="25" y1="45" x2="615" y2="45" stroke="#161b22" stroke-width="3" />
@@ -1455,12 +1513,12 @@
 
               <!-- 3 planning levels strip -->
               <rect x="20" y="172" width="185" height="32" rx="6" fill="#f3eefe" stroke="#6d28d9" />
-              <text x="112" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">Epic (type:epic)</text>
+              <text x="112" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">Epic (post-intent)</text>
 
               <text x="218" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
 
               <rect x="234" y="172" width="202" height="32" rx="6" fill="#eff6ff" stroke="#1d4ed8" />
-              <text x="335" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Work Item (disjoint paths)</text>
+              <text x="335" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Work Item (post-plan)</text>
 
               <text x="449" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
 
@@ -1515,6 +1573,23 @@
               <span class="badge badge-advisory">Manual Only</span>
             </li>
           </ul>
+        </div>
+      </div>
+      <!-- Managed PR Review Evidence & Open-PR Reconciliation -->
+      <div class="panel" style="margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <strong>Distributed Gate: Managed PR Review Evidence &amp; Open-PR Reconciliation</strong>
+          <span class="badge badge-enforced">● CI stays contents: read</span>
+        </div>
+        <div class="grid-2" style="margin-top:10px;">
+          <div>
+            <strong>Managed PR Review Evidence</strong> (<code>npm run telemetry:evidence</code>)<br />
+            <span style="font-size:12px; color:var(--ink-muted);">Upserts one update-in-place PR comment (<code>&lt;!-- loop-studio:pr-evidence v1 --&gt;</code>) covering AC-to-verification proof, check/guard outcomes, resolved lens findings + deferred items, and runtime/visual proof—strictly free of telemetry markers so PR evidence never double-counts canonical Issue-first telemetry.</span>
+          </div>
+          <div>
+            <strong>Open-PR Reconciliation</strong> (<code>.loop-studio/pending-prs/</code> → <code>npm run telemetry:flush</code>)<br />
+            <span style="font-size:12px; color:var(--ink-muted);">Tracks opened PRs across CLI and GitHub web-UI merges/closes via read-only <code>gh pr view</code>: <code>MERGED</code> emits <code>gate: "distributed"</code> telemetry to the canonical Issue/PR; unmerged <code>CLOSED</code> discards the tracker and unsent distributed records while preserving <code>gate: "local"</code>; <code>OPEN</code> stays tracked.</span>
+          </div>
         </div>
       </div>
     </section>
@@ -1863,7 +1938,7 @@
             <code class="cmd-code">npm run harness:doctor</code>
             <button type="button" class="copy-btn" data-copy="npm run harness:doctor">Copy</button>
           </div>
-          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics).</span>
+          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics, telemetry queue/pending PRs).</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
@@ -1920,6 +1995,34 @@
             <button type="button" class="copy-btn" data-copy="npm run jev:test-guard -- --help">Copy</button>
           </div>
           <span class="cmd-desc">System-1 semantic test-weakening guard with offline regex fallback.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run telemetry:file-issue -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:file-issue -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Post-approval Epic/Work Item issue filing with #TBD patching and offline queue fallback.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run telemetry:publish -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:publish -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Publish Loop Receipt + JSON v1 milestone telemetry using Issue-first canonical routing.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run telemetry:evidence -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:evidence -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Upsert managed PR review evidence comment and register PR for distributed-gate reconciliation.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run telemetry:flush</code>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:flush">Copy</button>
+          </div>
+          <span class="cmd-desc">Flush shared .loop-studio/publish-queue/ and reconcile tracked .loop-studio/pending-prs/.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
