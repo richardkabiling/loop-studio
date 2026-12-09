@@ -6,7 +6,19 @@ import { syncHarness } from "../sync/sync.mjs";
 import { loadLocalEnvIfPresent } from "./jev-triage.mjs";
 import { REPO_ROOT } from "./lib.mjs";
 import { lintRubrics } from "./lint-rubrics.mjs";
+import { listActivePrListeners } from "./pr-listen.mjs";
 import { getTelemetryQueueStatus } from "./ticket-telemetry.mjs";
+
+export function formatPrListenerDoctorCheck(root = REPO_ROOT) {
+  const activeFiles = listActivePrListeners(root);
+  const count = activeFiles.length;
+  return {
+    name: "Active PR listeners",
+    ok: true,
+    detail: `${count} active listener(s)`,
+    fix: "Resume via `node harness/scripts/pr-listen.mjs listen --pr <num>` if needed.",
+  };
+}
 
 export function formatTelemetryDoctorCheck(root = REPO_ROOT) {
   const status = getTelemetryQueueStatus(root);
@@ -128,6 +140,7 @@ if (isMain) {
 
   // 9. Telemetry publish queue & tracked pending PRs (informational, non-blocking)
   checks.push(formatTelemetryDoctorCheck(REPO_ROOT));
+  checks.push(formatPrListenerDoctorCheck(REPO_ROOT));
 
   let failed = 0;
   for (const c of checks) {
