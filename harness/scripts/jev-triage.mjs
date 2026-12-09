@@ -30,6 +30,30 @@ export const SEVERITY_WEIGHTS = {
   nit: 1,
 };
 
+export const PROVENANCE_FIELDS = [
+  "source_gate",
+  "source_kind",
+  "actor_type",
+  "external_id",
+  "updated_at",
+  "thread_id",
+];
+
+/**
+ * Extract optional additive provenance fields without adding undefined keys.
+ *
+ * @param {Record<string, any> | null | undefined} finding
+ */
+export function extractProvenance(finding) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  if (!finding || typeof finding !== "object") return out;
+  for (const key of PROVENANCE_FIELDS) {
+    if (finding[key] !== undefined) out[key] = finding[key];
+  }
+  return out;
+}
+
 /**
  * Load triage cascade thresholds dynamically from `loop.yaml` (single source of truth).
  *
@@ -262,6 +286,7 @@ export function applyDedupeDecisions(
       location: dup.location,
       issue: dup.issue,
       pDup: m.pDup,
+      ...extractProvenance(dup),
     });
   }
 
@@ -924,6 +949,7 @@ export async function triageFindingsWithJev({
       target: targetId,
       artifactPath,
       id: finding.id,
+      ...extractProvenance(finding),
       model: response.model,
       latencyMs,
       usage: response.usage,
@@ -968,6 +994,7 @@ export async function triageFindingsWithJev({
       warnings: decision.warnings,
       reason: `Settled by Jev (${response.model}): validity=${decision.axes?.validity}, severity=${decision.axes?.severity}, deferrability=${decision.axes?.deferrability}, resolution=${decision.axes?.resolution}.${warnSuffix}`,
       source: `jev:${response.model}`,
+      ...extractProvenance(finding),
     });
   }
 

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  applyDedupeDecisions,
   buildJevTriageQuestions,
   buildJevTriageState,
   computeFindingPriorityScore,
@@ -437,5 +438,113 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     expect(droppedOverflow.map((d) => d.id)).toEqual(["F-minor-defer", "F-nit"]);
     expect(kept.map((k) => k.finding.id)).toContain("F-critical");
     expect(kept.map((k) => k.finding.id)).toContain("F-minor-block");
+  });
+
+  it("preserves optional additive provenance fields through dedupe and triage outputs without altering local-gate findings", async () => {
+    const provenanceA = {
+      source_gate: "distributed",
+      source_kind: "review_comment",
+      actor_type: "external",
+      external_id: "PRRC_101",
+      updated_at: "2026-12-09T10:00:00Z",
+      thread_id: "PRRT_1",
+    };
+    const provenanceB = {
+      source_gate: "distributed",
+      source_kind: "review_summary",
+      actor_type: "external",
+      external_id: "PRR_202",
+      updated_at: "2026-12-09T10:05:00Z",
+      thread_id: null,
+    };
+
+    const findings = [
+      {
+        id: "PR-1",
+        lens: "distributed-pr-review",
+        location: "src/app.ts#L10",
+        issue: "Missing null check",
+        evidence: "Some artifact text.",
+        impact: "Crash on empty input",
+        resolution_criteria: "Guard null input",
+        ...provenanceA,
+      },
+      {
+        id: "PR-2",
+        lens: "distributed-pr-review",
+        location: "src/app.ts#L10",
+        issue: "Null check absent",
+        evidence: "Some artifact text.",
+        impact: "Crash on empty input",
+        resolution_criteria: "Guard null input",
+        ...provenanceB,
+      },
+    ];
+
+    const deduped = applyDedupeDecisions(findings, {
+      "prior_dup_PR-2": { type: "noul", noul: 0.95 },
+    });
+    expect(deduped.canonicalFindings).toHaveLength(1);
+    expect(deduped.canonicalFindings[0]).toMatchObject(provenanceA);
+    expect(deduped.canonicalFindings[0]?.mergedDuplicates?.[0]).toMatchObject(provenanceB);
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-jev-prov-"));
+    try {
+      const artifact = path.join(tmp, "design.md");
+      fs.writeFileSync(artifact, "# Design\nSome artifact text.\n");
+
+      const mockClient = {
+        systemOne: async (req: { questions: Record<string, unknown> }) => {
+          if ("prior_dup_PR-2" in req.questions) {
+            return {
+              model: "jev-mock",
+              usage: { input_tokens: 50, output_tokens: 0 },
+              answers: { "prior_dup_PR-2": { type: "noul", noul: 0.95 } },
+            };
+          }
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 80, output_tokens: 0 },
+            answers: makeAnswers(),
+          };
+        },
+      };
+
+      const res = await triageFindingsWithJev({
+        phaseId: "design",
+        artifactPath: artifact,
+        findings,
+        dedupe: true,
+        traceDir: null,
+        client: mockClient,
+      });
+
+      expect(res.settled).toHaveLength(1);
+      expect(res.settled[0]).toMatchObject({ id: "PR-1", disposition: "fix", ...provenanceA });
+      expect(res.records[0]).toMatchObject({ id: "PR-1", ...provenanceA });
+
+      // Local-gate findings without provenance do not gain undefined provenance keys
+      const localRes = await triageFindingsWithJev({
+        phaseId: "design",
+        artifactPath: artifact,
+        findings: [
+          {
+            id: "L-1",
+            lens: "local-safety-isolation",
+            location: "Line 1",
+            issue: "Minor gap",
+            evidence: "Some artifact text.",
+            impact: "Low",
+            resolution_criteria: "Fix",
+          },
+        ],
+        traceDir: null,
+        client: mockClient,
+      });
+      expect("source_gate" in (localRes.settled[0] || {})).toBe(false);
+      expect("thread_id" in (localRes.settled[0] || {})).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
