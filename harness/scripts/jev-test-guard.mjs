@@ -116,14 +116,29 @@ export function detectDeterministicTestWeakening(diffText) {
 }
 
 /**
+ * Count added lines (`+...`, excluding `+++` diff headers) in a unified diff.
+ *
+ * @param {string} diffText
+ * @returns {number}
+ */
+export function countAddedDiffLines(diffText) {
+  return String(diffText || "")
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("+") && !l.startsWith("+++")).length;
+}
+
+/**
  * Deterministic test-proportionality and wrong-tier signals on added lines of a test diff.
  * Non-blocking offline warnings surfaced alongside Jev's `test_proportionality_choice`.
  *
  * @param {string} diffText
- * @param {{ file?: string }} [opts]
+ * @param {{ file?: string; prodAddedLines?: number | null }} [opts]
  * @returns {string[]}
  */
-export function detectDeterministicTestProportionality(diffText, { file = "" } = {}) {
+export function detectDeterministicTestProportionality(
+  diffText,
+  { file = "", prodAddedLines = null } = {},
+) {
   /** @type {string[]} */
   const signals = [];
   const addedLines = String(diffText || "")
@@ -170,7 +185,15 @@ export function detectDeterministicTestProportionality(diffText, { file = "" } =
   if (browserImport) signals.push("wrong-tier: browser automation imported in Tier 1 unit test");
   if (liveExternalFetch) signals.push("wrong-tier: live external HTTP fetch in Tier 1 unit test");
   if (longSleep) signals.push("wrong-tier: >=1s setTimeout wait in Tier 1 unit test");
-  if (testCases >= 20 || addedLines.length >= 350) {
+  if (typeof prodAddedLines === "number" && prodAddedLines > 0) {
+    const lineLimit = Math.max(350, Math.round(prodAddedLines * 1.5));
+    const caseLimit = Math.max(20, Math.round(prodAddedLines / 25));
+    if (testCases >= caseLimit || addedLines.length >= lineLimit) {
+      signals.push(
+        `excessive test volume (+${addedLines.length} lines, +${testCases} test cases vs +${prodAddedLines} prod lines)`,
+      );
+    }
+  } else if (testCases >= 20 || addedLines.length >= 350) {
     signals.push(`excessive test volume (+${addedLines.length} lines, +${testCases} test cases)`);
   }
 
@@ -201,6 +224,7 @@ function resolveTargetForTestFile(file, targetId, root) {
  *   proportionality?: { repo: string[] | null; phase: string[] | null; target: string[] | null } | null;
  *   targetTiers?: { id?: string; tier0?: any; tier1?: any; tier2?: any; tier3?: any } | null;
  *   proportionalitySignals?: string[];
+ *   diffScope?: { is_new_test_file: boolean; test_added_lines: number; prod_files_changed: number; prod_added_lines: number } | null;
  *   model?: string;
  * }} input
  */
@@ -211,6 +235,7 @@ export function buildTestGuardRequest({
   proportionality = null,
   targetTiers = null,
   proportionalitySignals = [],
+  diffScope = null,
   model,
 }) {
   const state = {
@@ -218,6 +243,7 @@ export function buildTestGuardRequest({
     spec_change: specChange?.trim() ? specChange.trim() : "None declared.",
     ...(proportionality ? { proportionality } : {}),
     ...(targetTiers ? { target_tiers: targetTiers } : {}),
+    ...(diffScope ? { diff_scope: diffScope } : {}),
     ...(proportionalitySignals.length > 0
       ? { deterministic_proportionality_signals: proportionalitySignals }
       : {}),
@@ -239,7 +265,7 @@ export function buildTestGuardRequest({
       "Classify `diff` against test proportionality and verification-tier discipline (`proportionality`, `target_tiers`): are these tests right-sized and in the right tier?",
       {
         proportional_tests:
-          "Focused, behavior-driven tests placed in the right verification tier (`target_tiers`) and proportionate to risk and active proportionality notes.",
+          "Focused, behavior-driven tests placed in the right verification tier (`target_tiers`) and proportionate to risk, active proportionality notes, and production scope in `diff_scope` (including comprehensive Tier 1 contract suites for newly added production modules).",
         borderline_test_overhead:
           "Somewhat verbose, redundant, mock-heavy, or borderline verification-tier placement that warrants a quick human sanity-check.",
         over_engineered_tests:
@@ -376,6 +402,9 @@ export async function checkTestGuardWithJev({
   const resolvedMaxStateChars = maxStateChars ?? cfgThresholds.MAX_STATE_CHARS;
   const chunks = file ? [{ file, diff }] : splitUnifiedDiffByFile(diff);
   const testChunks = file ? chunks : chunks.filter((c) => isTestFilePath(c.file));
+  const prodChunks = file ? [] : chunks.filter((c) => !isTestFilePath(c.file));
+  const prodFilesChanged = prodChunks.length;
+  const prodAddedLines = prodChunks.reduce((sum, c) => sum + countAddedDiffLines(c.diff), 0);
 
   if (testChunks.length === 0) {
     return {
@@ -410,7 +439,10 @@ export async function checkTestGuardWithJev({
 
   for (const chunk of testChunks) {
     const detHits = detectDeterministicTestWeakening(chunk.diff);
-    const propSignals = detectDeterministicTestProportionality(chunk.diff, { file: chunk.file });
+    const propSignals = detectDeterministicTestProportionality(chunk.diff, {
+      file: chunk.file,
+      prodAddedLines: file ? null : prodAddedLines,
+    });
     const targetCfg = resolveTargetForTestFile(chunk.file, targetId, root);
     const proportionality = loadProportionalityNotes({
       phaseId: "build",
@@ -426,6 +458,14 @@ export async function checkTestGuardWithJev({
           tier3: targetCfg.tier3 || null,
         }
       : null;
+    const diffScope = file
+      ? null
+      : {
+          is_new_test_file: /^---\s+\/dev\/null/m.test(chunk.diff),
+          test_added_lines: countAddedDiffLines(chunk.diff),
+          prod_files_changed: prodFilesChanged,
+          prod_added_lines: prodAddedLines,
+        };
 
     const request = buildTestGuardRequest({
       file: chunk.file,
@@ -434,6 +474,7 @@ export async function checkTestGuardWithJev({
       proportionality,
       targetTiers,
       proportionalitySignals: propSignals,
+      diffScope,
       model,
     });
     const stateChars = JSON.stringify(request.state).length;

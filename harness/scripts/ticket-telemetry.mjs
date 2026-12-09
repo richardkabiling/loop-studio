@@ -1525,6 +1525,85 @@ function reconcileClosedPrLocked({ stateDirs, prNumber, prFile = null }) {
   };
 }
 
+/**
+ * Best-effort check off `- [ ] ` checkboxes (under `### Tasks` when present)
+ * on Work Item GitHub issues after a `main`-target `build` PR merges.
+ *
+ * @param {{
+ *   root?: string;
+ *   repo: string;
+ *   targetIssue?: number | null;
+ *   epicId?: string | null;
+ *   slug?: string | null;
+ *   workItemId?: string | null;
+ * }} opts
+ * @param {{ ghRunner?: Function }} [deps]
+ * @returns {number[]} Issue numbers successfully updated.
+ */
+export function checkOffWorkItemChecklists(
+  { root = REPO_ROOT, repo, targetIssue = null, epicId = null, slug = null, workItemId = null },
+  { ghRunner = defaultGhRunner } = {},
+) {
+  const candidates = new Set();
+  const parsedTarget = parseIssueRef(targetIssue);
+  if (workItemId && parsedTarget) {
+    candidates.add(parsedTarget);
+  } else if (!workItemId && epicId && slug) {
+    const manifestPath = path.join(root, "docs", "sdlc", `${epicId}-${slug}`, "work-items.json");
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+        for (const wi of manifest?.work_items || []) {
+          const num = parseIssueRef(wi?.github_issue);
+          if (num) candidates.add(num);
+        }
+      } catch {
+        // Best-effort only; ignore malformed manifests
+      }
+    }
+  }
+
+  const checkedOffIssues = [];
+  for (const num of candidates) {
+    try {
+      const view = ghRunner(["issue", "view", String(num), "--repo", repo, "--json", "body"], {
+        cwd: root,
+      });
+      if (view?.status !== 0) continue;
+      const parsed = JSON.parse(String(view.stdout || "{}"));
+      const body = parsed?.body;
+      if (typeof body !== "string" || !body.includes("- [ ] ")) continue;
+
+      const tasksHeadingRe = /^###\s+Tasks\b[^\r\n]*\r?\n/m;
+      const match = tasksHeadingRe.exec(body);
+      let updatedBody;
+      if (match) {
+        const sectionStart = match.index + match[0].length;
+        const rest = body.slice(sectionStart);
+        const nextHeading = /^###\s+/m.exec(rest);
+        const sectionEnd = nextHeading ? sectionStart + nextHeading.index : body.length;
+        updatedBody =
+          body.slice(0, sectionStart) +
+          body.slice(sectionStart, sectionEnd).replace(/^- \[ \] /gm, "- [x] ") +
+          body.slice(sectionEnd);
+      } else {
+        updatedBody = body.replace(/^- \[ \] /gm, "- [x] ");
+      }
+
+      if (updatedBody === body) continue;
+      const edit = ghRunner(["issue", "edit", String(num), "--repo", repo, "--body", updatedBody], {
+        cwd: root,
+      });
+      if (edit?.status === 0) {
+        checkedOffIssues.push(num);
+      }
+    } catch {
+      // Best-effort post-merge hygiene: never fail merge reconciliation
+    }
+  }
+  return checkedOffIssues;
+}
+
 function reconcileMergedPrLocked(
   {
     root,
@@ -1594,17 +1673,22 @@ function reconcileMergedPrLocked(
     };
   }
 
+  const phase = entry?.phase || fallbackMeta.phase || "build";
+  const epicId = entry?.epic_id ?? fallbackMeta.epicId ?? null;
+  const slug = entry?.slug ?? fallbackMeta.slug ?? null;
+  const workItemId = entry?.work_item_id ?? fallbackMeta.workItemId ?? null;
+
   const distRes = publishTelemetry(
     {
       root,
       repo,
-      epicId: entry?.epic_id ?? fallbackMeta.epicId ?? null,
-      slug: entry?.slug ?? fallbackMeta.slug ?? null,
-      phase: entry?.phase || fallbackMeta.phase || "build",
+      epicId,
+      slug,
+      phase,
       gate: "distributed",
       tier: entry?.tier || fallbackMeta.tier || "standard",
       target: entry?.target ?? fallbackMeta.target ?? null,
-      workItemId: entry?.work_item_id ?? fallbackMeta.workItemId ?? null,
+      workItemId,
       issueNumber: targetIssue,
       prNumber,
       branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
@@ -1621,6 +1705,13 @@ function reconcileMergedPrLocked(
   if (distRes.status !== "published") {
     throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
   }
+  const checkedOffIssues =
+    phase === "build"
+      ? checkOffWorkItemChecklists(
+          { root, repo, targetIssue, epicId, slug, workItemId },
+          { ghRunner },
+        )
+      : [];
   if (prFile && fs.existsSync(prFile)) {
     fs.unlinkSync(prFile);
   }
@@ -1633,6 +1724,7 @@ function reconcileMergedPrLocked(
     target: distRes.target,
     milestoneId: distRes.record?.milestone_id || null,
     evidenceAction: null,
+    checkedOffIssues,
   };
 }
 

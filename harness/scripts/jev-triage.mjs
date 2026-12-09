@@ -15,7 +15,7 @@ import {
  * dynamically from `loop.yaml` (`triage_cascade.thresholds`) via `loadTriageThresholds`.
  */
 export const TRIAGE_THRESHOLDS = {
-  EVIDENCE_MIN_PROB: 0.7,
+  EVIDENCE_MIN_PROB: 0.5,
   CRITICAL_MAX_PROB: 0.3,
   CHOICE_MIN_PROB: 0.7,
   DROP_MIN_PROB: 0.8,
@@ -52,6 +52,31 @@ export function extractProvenance(finding) {
     if (finding[key] !== undefined) out[key] = finding[key];
   }
   return out;
+}
+
+/**
+ * Normalize finding IDs so missing/empty/duplicate IDs never produce `undefined`
+ * or key collisions inside `buildDedupeRequest` or triage traces.
+ *
+ * @template {Record<string, any>} T
+ * @param {T[]} findings
+ * @returns {Array<T & { id: string }>}
+ */
+export function normalizeFindingIds(findings) {
+  const seen = new Map();
+  return (findings || []).map((finding, idx) => {
+    const rawId =
+      typeof finding?.id === "string" && finding.id.trim()
+        ? finding.id.trim()
+        : typeof finding?.finding_id === "string" && finding.finding_id.trim()
+          ? finding.finding_id.trim()
+          : `F-${idx + 1}`;
+    const count = seen.get(rawId) || 0;
+    seen.set(rawId, count + 1);
+    const uniqueId = count === 0 ? rawId : `${rawId}-${count + 1}`;
+    if (finding?.id === uniqueId) return /** @type {T & { id: string }} */ (finding);
+    return { ...finding, id: uniqueId };
+  });
 }
 
 /**
@@ -308,7 +333,7 @@ export function applyDedupeDecisions(
  * @param {{
  *   phaseId: string;
  *   targetId?: string | null;
- *   findings: Array<{ id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact?: string; resolution_criteria?: string }>;
+ *   findings: Array<{ id?: string; finding_id?: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact?: string; resolution_criteria?: string }>;
  *   threshold?: number;
  *   maxStateChars?: number;
  *   dryRun?: boolean;
@@ -332,25 +357,31 @@ export async function dedupeFindingsWithJev({
   client,
   root = REPO_ROOT,
 }) {
+  const normalizedFindings = normalizeFindingIds(findings);
   const cfgThresholds = loadTriageThresholds(root);
   const resolvedThreshold = threshold ?? cfgThresholds.DEDUPE_MIN_PROB;
   const resolvedMaxStateChars = maxStateChars ?? cfgThresholds.MAX_STATE_CHARS;
-  if (findings.length < 2) {
+  if (normalizedFindings.length < 2) {
     return {
       enabled: true,
       skipped: "fewer_than_2_findings",
       fallbackReason: null,
       model: null,
       latencyMs: 0,
-      inputCount: findings.length,
-      outputCount: findings.length,
+      inputCount: normalizedFindings.length,
+      outputCount: normalizedFindings.length,
       merged: [],
-      canonicalFindings: findings,
+      canonicalFindings: normalizedFindings,
       traceFile: null,
     };
   }
 
-  const request = buildDedupeRequest({ phaseId, targetId, findings, model });
+  const request = buildDedupeRequest({
+    phaseId,
+    targetId,
+    findings: normalizedFindings,
+    model,
+  });
   const stateChars = JSON.stringify(request.state).length;
   if (stateChars > resolvedMaxStateChars) {
     return {
@@ -359,10 +390,10 @@ export async function dedupeFindingsWithJev({
       fallbackReason: `dedupe_state_too_large (${stateChars} > ${resolvedMaxStateChars} chars)`,
       model: null,
       latencyMs: 0,
-      inputCount: findings.length,
-      outputCount: findings.length,
+      inputCount: normalizedFindings.length,
+      outputCount: normalizedFindings.length,
       merged: [],
-      canonicalFindings: findings,
+      canonicalFindings: normalizedFindings,
       traceFile: null,
     };
   }
@@ -374,10 +405,10 @@ export async function dedupeFindingsWithJev({
       fallbackReason: null,
       model: model || process.env.TYPESAFE_DEFAULT_MODEL || "jev-latest",
       latencyMs: 0,
-      inputCount: findings.length,
-      outputCount: findings.length,
+      inputCount: normalizedFindings.length,
+      outputCount: normalizedFindings.length,
       merged: [],
-      canonicalFindings: findings,
+      canonicalFindings: normalizedFindings,
       request,
       traceFile: null,
     };
@@ -396,10 +427,10 @@ export async function dedupeFindingsWithJev({
         fallbackReason: "missing_api_key",
         model: null,
         latencyMs: 0,
-        inputCount: findings.length,
-        outputCount: findings.length,
+        inputCount: normalizedFindings.length,
+        outputCount: normalizedFindings.length,
         merged: [],
-        canonicalFindings: findings,
+        canonicalFindings: normalizedFindings,
         traceFile: null,
       };
     }
@@ -418,17 +449,17 @@ export async function dedupeFindingsWithJev({
       fallbackReason: `api_error: ${err instanceof Error ? err.message : String(err)}`,
       model: null,
       latencyMs: Date.now() - t0,
-      inputCount: findings.length,
-      outputCount: findings.length,
+      inputCount: normalizedFindings.length,
+      outputCount: normalizedFindings.length,
       merged: [],
-      canonicalFindings: findings,
+      canonicalFindings: normalizedFindings,
       traceFile: null,
     };
   }
   const latencyMs = Date.now() - t0;
 
   const { canonicalFindings, duplicateOf, merged } = applyDedupeDecisions(
-    findings,
+    normalizedFindings,
     response.answers,
     resolvedThreshold,
   );
@@ -441,7 +472,7 @@ export async function dedupeFindingsWithJev({
       model: response.model,
       latencyMs,
       usage: response.usage,
-      inputCount: findings.length,
+      inputCount: normalizedFindings.length,
       outputCount: canonicalFindings.length,
       duplicateOf,
       merged,
@@ -556,10 +587,10 @@ export function buildJevTriageQuestions({ root = REPO_ROOT, hasSupporting = fals
   /** @type {Record<string, any>} */
   const questions = {
     evidence_grounded: noul(
-      `Can every factual claim in \`review_finding.evidence\` be completely verified using ONLY ${scopePhrase}, without opening any other repository file?`,
+      `Are all claims about ${scopePhrase} in \`review_finding.evidence\` consistent with and supported by ${scopePhrase} (ignoring cited external repo files not shown)?`,
       {
-        true: `Every factual claim and quote in \`review_finding.evidence\` is directly observable inside ${scopePhrase} alone; no other repository file is needed to verify it.`,
-        false: `${scopePhrase} contradicts or omits \`review_finding.evidence\`, OR verifying \`review_finding.evidence\` requires inspecting another repository file not shown in ${scopePhrase}.`,
+        true: `Claims attributed to ${scopePhrase} in \`review_finding.evidence\` match what is shown in ${scopePhrase} (even if external repo files are also cited).`,
+        false: `${scopePhrase} contradicts \`review_finding.evidence\`, or \`review_finding.evidence\` misquotes/invents content attributed to ${scopePhrase}.`,
       },
     ),
   };
@@ -597,13 +628,14 @@ export function decideTriageFromJev(
   const evidenceProb = answers.evidence_grounded?.noul ?? 1;
   if (evidenceProb < thresholds.EVIDENCE_MIN_PROB) {
     warnings.push(
-      `evidence_grounded=${evidenceProb.toFixed(2)} (< ${thresholds.EVIDENCE_MIN_PROB}); claim may reference external repo files`,
+      `evidence_grounded=${evidenceProb.toFixed(2)} (< ${thresholds.EVIDENCE_MIN_PROB}); evidence may contradict or misquote artifact`,
     );
   }
 
-  // 2. Elevated critical probability check (non-blocking informational warning).
+  // 2. Elevated critical probability check when argmax did not already choose critical.
+  const severity = answers.axis_severity.choice || "minor";
   const criticalProb = answers.axis_severity.probabilities?.critical ?? 0;
-  if (criticalProb > thresholds.CRITICAL_MAX_PROB) {
+  if (severity !== "critical" && criticalProb > thresholds.CRITICAL_MAX_PROB) {
     warnings.push(
       `axis_severity.critical=${criticalProb.toFixed(2)} (> ${thresholds.CRITICAL_MAX_PROB}); elevated critical-hazard probability`,
     );
@@ -619,7 +651,6 @@ export function decideTriageFromJev(
   }
 
   // 4. Severity, deferrability, and resolution confidence checks (non-blocking warnings).
-  const severity = answers.axis_severity.choice || "minor";
   const severityProb = answers.axis_severity.probabilities?.[severity] ?? 0;
   const deferrability = answers.axis_deferrability.choice;
   const deferrabilityProb = answers.axis_deferrability.probabilities?.[deferrability] ?? 0;
@@ -701,7 +732,7 @@ function appendTraceLines(traceDir, phaseId, records) {
  *   targetId?: string | null;
  *   artifactPath: string;
  *   supportingPaths?: string[];
- *   findings: Array<{ id: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string }>;
+ *   findings: Array<{ id?: string; finding_id?: string; lens?: string; lenses?: string[]; location: string; issue: string; evidence: string; impact: string; resolution_criteria: string }>;
  *   mode?: "primary" | "cascade" | "shadow" | "system2-only";
  *   dedupe?: boolean;
  *   dedupeThreshold?: number;
@@ -740,6 +771,7 @@ export async function triageFindingsWithJev({
   const resolvedDedupeThreshold = dedupeThreshold ?? cfgThresholds.DEDUPE_MIN_PROB;
   const resolvedMaxStateChars = maxStateChars ?? cfgThresholds.MAX_STATE_CHARS;
   const resolvedMaxFindingsPerLens = maxFindingsPerLens ?? effectiveMaxFindings ?? 5;
+  const normalizedFindings = normalizeFindingIds(findings);
 
   const finalize = (result) => {
     if (outDir) {
@@ -758,7 +790,7 @@ export async function triageFindingsWithJev({
     return result;
   };
 
-  if (findings.length === 0) {
+  if (normalizedFindings.length === 0) {
     return finalize({
       mode,
       dryRun,
@@ -781,19 +813,19 @@ export async function triageFindingsWithJev({
       avgLatencyMs: 0,
       dedupe: null,
       settled: [],
-      escalated: findings,
+      escalated: normalizedFindings,
       records: [],
       traceFile: null,
     });
   }
 
-  let workingFindings = findings;
+  let workingFindings = normalizedFindings;
   let dedupeSummary = null;
   if (dedupe) {
     const dedupeRes = await dedupeFindingsWithJev({
       phaseId,
       targetId,
-      findings,
+      findings: normalizedFindings,
       threshold: resolvedDedupeThreshold,
       maxStateChars: resolvedMaxStateChars,
       dryRun,

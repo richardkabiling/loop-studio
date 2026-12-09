@@ -10,6 +10,7 @@ import {
 } from "../../harness/scripts/jev-proportionality-guard.mjs";
 import {
   checkTestGuardWithJev,
+  countAddedDiffLines,
   decideTestGuardFromJev,
   detectDeterministicTestProportionality,
   detectDeterministicTestWeakening,
@@ -502,6 +503,86 @@ diff --git a/packages/engine/src/run.test.ts b/packages/engine/src/run.test.ts
     });
     expect(res.verdict).toBe("warn");
     expect(res.results[0]?.proportionalityVerdict).toBe("warn");
+  });
+
+  it("scales deterministic test volume threshold to production diff size and passes diff_scope", async () => {
+    const prodLines = Array.from({ length: 600 }, (_, i) => `+export const v${i} = ${i};`).join(
+      "\n",
+    );
+    const testLines = Array.from(
+      { length: 400 },
+      (_, i) => `+expect(v${i % 10}).toBe(${i % 10});`,
+    ).join("\n");
+    const newSuiteDiff = [
+      "diff --git a/harness/scripts/new-mod.mjs b/harness/scripts/new-mod.mjs",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/harness/scripts/new-mod.mjs",
+      "@@ -0,0 +1,600 @@",
+      prodLines,
+      "diff --git a/tests/harness/new-mod.test.ts b/tests/harness/new-mod.test.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/tests/harness/new-mod.test.ts",
+      "@@ -0,0 +1,400 @@",
+      testLines,
+    ].join("\n");
+
+    expect(countAddedDiffLines(prodLines)).toBe(600);
+    expect(
+      detectDeterministicTestProportionality(testLines, {
+        file: "tests/harness/new-mod.test.ts",
+        prodAddedLines: 600,
+      }),
+    ).toEqual([]);
+    expect(
+      detectDeterministicTestProportionality(testLines, {
+        file: "tests/harness/new-mod.test.ts",
+        prodAddedLines: 20,
+      }).some((s) => s.includes("excessive test volume")),
+    ).toBe(true);
+
+    let capturedScope: Record<string, unknown> | undefined;
+    const res = await checkTestGuardWithJev({
+      diff: newSuiteDiff,
+      targetId: "harness-runtime",
+      traceDir: null,
+      client: {
+        systemOne: async (req: { state: { diff_scope?: Record<string, unknown> } }) => {
+          capturedScope = req.state.diff_scope;
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 100, output_tokens: 10 },
+            answers: {
+              guard_choice: {
+                choice: "safe_test_change",
+                probabilities: {
+                  safe_test_change: 1,
+                  spec_aligned_update: 0,
+                  weakened_or_unjustified: 0,
+                },
+              },
+              test_proportionality_choice: {
+                choice: "proportional_tests",
+                probabilities: {
+                  proportional_tests: 0.9,
+                  borderline_test_overhead: 0.08,
+                  over_engineered_tests: 0.02,
+                },
+              },
+            },
+          };
+        },
+      },
+    });
+    expect(res.verdict).toBe("allow");
+    expect(res.results[0]?.proportionalitySignals).toEqual([]);
+    expect(capturedScope).toEqual({
+      is_new_test_file: true,
+      test_added_lines: 400,
+      prod_files_changed: 1,
+      prod_added_lines: 600,
+    });
   });
 });
 

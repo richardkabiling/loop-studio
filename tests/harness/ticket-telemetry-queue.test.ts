@@ -3,9 +3,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { formatTelemetryDoctorCheck } from "../../harness/scripts/doctor.mjs";
+import {
+  formatMainSyncDoctorCheck,
+  formatTelemetryDoctorCheck,
+  formatWorktreeDoctorCheck,
+} from "../../harness/scripts/doctor.mjs";
 import { HYGIENE_EXIT_CODE } from "../../harness/scripts/telemetry-hygiene.mjs";
 import {
+  checkOffWorkItemChecklists,
   fileIssue,
   flushQueue,
   getTelemetryQueueStatus,
@@ -96,6 +101,23 @@ function createGhMock(init: Partial<MockState> = {}) {
       const query = searchIdx >= 0 ? args[searchIdx + 1] || "" : "";
       const hits = state.issues.filter((i) => i.body.includes(query));
       return { status: 0, stdout: JSON.stringify(hits), stderr: "" };
+    }
+    if (args[0] === "issue" && args[1] === "view") {
+      const num = Number(args[2]);
+      if (state.failIssues?.has(num)) {
+        return { status: 1, stdout: "", stderr: `404 issue #${num}` };
+      }
+      const found = state.issues.find((i) => i.number === num);
+      if (!found) return { status: 1, stdout: "", stderr: `issue #${num} not found` };
+      return { status: 0, stdout: JSON.stringify({ body: found.body }), stderr: "" };
+    }
+    if (args[0] === "issue" && args[1] === "edit") {
+      const num = Number(args[2]);
+      const bodyIdx = args.indexOf("--body");
+      const found = state.issues.find((i) => i.number === num);
+      if (!found) return { status: 1, stdout: "", stderr: `issue #${num} not found` };
+      if (bodyIdx >= 0) found.body = args[bodyIdx + 1] || "";
+      return { status: 0, stdout: found.url, stderr: "" };
     }
     if (args[0] === "issue" && args[1] === "create") {
       const titleIdx = args.indexOf("--title");
@@ -794,5 +816,129 @@ describe("worktree-safe queue, file-issue, flush, PR reconciliation & doctor sta
       "locked",
     );
     expect(reconcileClosedPr({ root: repo, prNumber: 86 }).status).toBe("locked");
+  });
+
+  it("checks off Work Item ### Tasks checklists on main build merges and surfaces worktree/main-sync doctor checks", () => {
+    const repo = makeTempGitRepo();
+    fs.writeFileSync(
+      path.join(repo, "docs/sdlc/001-demo/work-items.json"),
+      JSON.stringify(
+        {
+          work_items: [
+            { id: "WI-1", github_issue: "#18" },
+            { id: "WI-2", github_issue: "#19" },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    const mock = createGhMock({
+      issues: [
+        {
+          number: 18,
+          title: "[WI] One",
+          url: "https://gh/18",
+          body: "### Tasks\n- [ ] Task A\n- [ ] Task B\n\n### Notes\n- [ ] Keep unchecked outside Tasks\n",
+        },
+        {
+          number: 19,
+          title: "[WI] Two",
+          url: "https://gh/19",
+          body: "### Tasks\n- [ ] Task C\n",
+        },
+      ],
+    });
+
+    // epic/* merge does NOT check off Work Item checklists
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 90,
+        canonicalIssue: 18,
+        epicId: "001",
+        slug: "demo",
+        phase: "build",
+        workItemId: "WI-1",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 90,
+        prInfo: { state: "MERGED", baseRefName: "epic/001-demo" },
+      },
+      { ghRunner: mock.runner },
+    );
+    expect(mock.state.issues[0]?.body).toContain("- [ ] Task A");
+
+    // Consolidated Epic PR merge on main checks off all WIs from work-items.json
+    // and stays non-fatal when one issue fails gh issue view
+    mock.state.failIssues?.add(19);
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 91,
+        canonicalIssue: 3,
+        epicId: "001",
+        slug: "demo",
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    const epicMergeRes = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 91,
+        prInfo: {
+          state: "MERGED",
+          baseRefName: "main",
+          mergedAt: "2026-12-09T16:00:00Z",
+          mergeCommit: { oid: "m91" },
+        },
+      },
+      { ghRunner: mock.runner },
+    );
+    expect(epicMergeRes.checkedOffIssues).toEqual([18]);
+    expect(mock.state.issues[0]?.body).toContain("- [x] Task A");
+    expect(mock.state.issues[0]?.body).toContain("- [x] Task B");
+    expect(mock.state.issues[0]?.body).toContain("- [ ] Keep unchecked outside Tasks");
+    expect(mock.state.issues[1]?.body).toContain("- [ ] Task C");
+
+    mock.state.failIssues?.delete(19);
+    expect(
+      checkOffWorkItemChecklists(
+        { root: repo, repo: "richardkabiling/loop-studio", targetIssue: 19, workItemId: "WI-2" },
+        { ghRunner: mock.runner },
+      ),
+    ).toEqual([19]);
+    expect(mock.state.issues[1]?.body).toContain("- [x] Task C");
+
+    // doctor.mjs worktree hygiene & local main vs origin/main checks
+    const staleDir = path.join(repo, ".loop-studio", "worktrees", "wi-stale");
+    fs.mkdirSync(staleDir, { recursive: true });
+    expect(formatWorktreeDoctorCheck(repo).ok).toBe(false);
+    expect(formatWorktreeDoctorCheck(repo).detail).toContain("wi-stale");
+    fs.rmSync(staleDir, { recursive: true, force: true });
+    expect(formatWorktreeDoctorCheck(repo).ok).toBe(true);
+
+    const aheadRunner = (args: string[]) => {
+      if (args[0] === "rev-list") return { status: 0, stdout: "3\n", stderr: "" };
+      return { status: 0, stdout: "ok\n", stderr: "" };
+    };
+    const syncWarn = formatMainSyncDoctorCheck(repo, { gitRunner: aheadRunner });
+    expect(syncWarn.ok).toBe(false);
+    expect(syncWarn.detail).toContain("3 unpushed local commit(s)");
+
+    const inSyncRunner = (args: string[]) => {
+      if (args[0] === "rev-list") return { status: 0, stdout: "0\n", stderr: "" };
+      return { status: 0, stdout: "ok\n", stderr: "" };
+    };
+    expect(formatMainSyncDoctorCheck(repo, { gitRunner: inSyncRunner }).ok).toBe(true);
   });
 });

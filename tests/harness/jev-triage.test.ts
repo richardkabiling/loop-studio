@@ -9,6 +9,7 @@ import {
   computeFindingPriorityScore,
   decideTriageFromJev,
   loadTriageThresholds,
+  normalizeFindingIds,
   triageFindingsWithJev,
   truncateOverflowByLens,
 } from "../../harness/scripts/jev-triage.mjs";
@@ -189,6 +190,20 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
     expect(elevatedCrit.axes?.severity).toBe("major");
     expect(elevatedCrit.warnings.some((w) => w.includes("axis_severity.critical"))).toBe(true);
 
+    // Already-critical findings must not emit the redundant elevated critical-hazard warning
+    const alreadyCrit = decideTriageFromJev(
+      makeAnswers({
+        axis_severity: {
+          type: "choice",
+          choice: "critical",
+          confidence: 0.95,
+          probabilities: { critical: 0.95, major: 0.04, minor: 0.01, nit: 0 },
+        },
+      }),
+    );
+    expect(alreadyCrit.axes?.severity).toBe("critical");
+    expect(alreadyCrit.warnings).toEqual([]);
+
     const uncertainMajor = decideTriageFromJev(
       makeAnswers({
         axis_severity: {
@@ -285,9 +300,9 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
       expect(primary.fallbackReason).toBeNull();
       expect(primary.settled).toHaveLength(2);
       expect(primary.escalated).toHaveLength(0);
-      expect(primary.warningCount).toBe(1);
+      expect(primary.warningCount).toBe(0);
       expect(primary.settled[1]?.axes?.severity).toBe("critical");
-      expect(primary.settled[1]?.warnings?.length).toBeGreaterThan(0);
+      expect(primary.settled[1]?.warnings).toEqual([]);
       expect(fs.existsSync(path.join(outDir, "jev-result.json"))).toBe(true);
       expect(fs.existsSync(path.join(outDir, "escalated-findings.json"))).toBe(true);
       expect(fs.readdirSync(traceDir).some((f) => f.endsWith("-design.jsonl"))).toBe(true);
@@ -367,6 +382,7 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
 
   it("loads thresholds dynamically from loop.yaml and sorts overflow descending by severity + block prob before truncating to 5", () => {
     const thresholds = loadTriageThresholds();
+    expect(thresholds.EVIDENCE_MIN_PROB).toBe(0.5);
     expect(thresholds.CRITICAL_MAX_PROB).toBe(0.3);
     expect(thresholds.DROP_MIN_PROB).toBe(0.8);
     expect(thresholds.MAX_STATE_CHARS).toBe(64000);
@@ -543,6 +559,113 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
       });
       expect("source_gate" in (localRes.settled[0] || {})).toBe(false);
       expect("thread_id" in (localRes.settled[0] || {})).toBe(false);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("synthesizes unique finding IDs when id is missing or duplicated before dedupe and triage", async () => {
+    const normalized = normalizeFindingIds([
+      {
+        lens: "a",
+        location: "L1",
+        issue: "one",
+        evidence: "x",
+        impact: "y",
+        resolution_criteria: "z",
+      },
+      {
+        finding_id: "F-custom",
+        lens: "b",
+        location: "L2",
+        issue: "two",
+        evidence: "x",
+        impact: "y",
+        resolution_criteria: "z",
+      },
+      {
+        id: "F-custom",
+        lens: "c",
+        location: "L3",
+        issue: "three",
+        evidence: "x",
+        impact: "y",
+        resolution_criteria: "z",
+      },
+    ]);
+    expect(normalized.map((f) => f.id)).toEqual(["F-1", "F-custom", "F-custom-2"]);
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-jev-ids-"));
+    try {
+      const artifact = path.join(tmp, "design.md");
+      const traceDir = path.join(tmp, "traces");
+      fs.writeFileSync(artifact, "# Design\nSome artifact text.\n");
+
+      const mockClient = {
+        systemOne: async (req: { questions: Record<string, unknown> }) => {
+          if ("prior_dup_F-custom" in req.questions) {
+            return {
+              model: "jev-mock",
+              usage: { input_tokens: 40, output_tokens: 0 },
+              answers: {
+                "prior_dup_F-custom": { type: "noul", noul: 0.05 },
+                "prior_dup_F-custom-2": { type: "noul", noul: 0.05 },
+              },
+            };
+          }
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 50, output_tokens: 0 },
+            answers: makeAnswers(),
+          };
+        },
+      };
+
+      const rawInputs = [
+        {
+          lens: "a",
+          location: "L1",
+          issue: "one",
+          evidence: "x",
+          impact: "y",
+          resolution_criteria: "z",
+        },
+        {
+          id: "F-custom",
+          lens: "b",
+          location: "L2",
+          issue: "two",
+          evidence: "x",
+          impact: "y",
+          resolution_criteria: "z",
+        },
+        {
+          id: "F-custom",
+          lens: "c",
+          location: "L3",
+          issue: "three",
+          evidence: "x",
+          impact: "y",
+          resolution_criteria: "z",
+        },
+      ];
+      const res = await triageFindingsWithJev({
+        phaseId: "design",
+        artifactPath: artifact,
+        findings: rawInputs,
+        dedupe: true,
+        traceDir,
+        client: mockClient,
+      });
+
+      expect(res.settled.map((s: { id: string }) => s.id)).toEqual([
+        "F-1",
+        "F-custom",
+        "F-custom-2",
+      ]);
+      expect(
+        res.records.every((r: { id?: string }) => typeof r.id === "string" && r.id.length > 0),
+      ).toBe(true);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
