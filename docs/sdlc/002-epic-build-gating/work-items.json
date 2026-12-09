@@ -1,0 +1,172 @@
+{
+  "epic_id": "002",
+  "slug": "epic-build-gating",
+  "github_epic": "#10",
+  "branch_mode": "epic",
+  "epic_branch": "epic/10-epic-build-gating",
+  "work_items": [
+    {
+      "id": "WI-1",
+      "title": "Shared Epic Build State CLI (epic-build-state.mjs)",
+      "target": "harness-runtime",
+      "github_issue": "#12",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-005", "AC-006", "AC-010"],
+      "owned_paths": [
+        "harness/scripts/epic-build-state.mjs",
+        "tests/harness/epic-build-state.test.ts"
+      ],
+      "tasks": [
+        "Implement harness/scripts/epic-build-state.mjs managing git-common-dir .loop-studio/epic-state/<epic-id>.json with per-epic lock (PID + TTL stale-lock recovery) and atomic temp-file rename writes without mutating work-items.json",
+        "Implement init (manifest branch_mode/epic_branch validation and fresh-clone commit-trailer reconciliation) and next (runnable wave computation across pending, interrupted in_progress, and halted items with preserved worktree/branch metadata, plus reverify_needed and pr_open blocking checks)",
+        "Implement and export idempotent transition across pending|in_progress|built_local|pr_open|halted|reverify_needed|merged including transitive depends_on[] downstream reverify_needed invalidation on rework and verified/reopen re-verification outcomes",
+        "Implement receipt (--format markdown|evidence-json) generating the compact per-WI roll-up and strict epic readiness check",
+        "Add Tier 1 Vitest suite in tests/harness/epic-build-state.test.ts using temporary git/worktree repos"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-2",
+      "title": "main-Protection Guard Hardening & epic_branch Manifest Linter",
+      "target": "harness-runtime",
+      "github_issue": "#13",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-005", "AC-009", "AC-010"],
+      "owned_paths": [
+        "harness/guards/policy.mjs",
+        "harness/guards/hook-adapter.mjs",
+        "harness/scripts/lint-artifacts.mjs",
+        "tests/harness/guards.test.ts",
+        "tests/harness/sync-and-linters.test.ts"
+      ],
+      "tasks": [
+        "Harden harness/guards/policy.mjs to deny git commit, merge, cherry-pick, unqualified push, -C <main-dir> mutations, and chained checkout/switch main mutations during LOOP_PHASE=build, plus direct pushes to main from wi/* or epic/* branches",
+        "Update harness/guards/hook-adapter.mjs to pass currentBranch and targetBranches context on mutating git commands while preserving tool-native deny formats across agy, Claude Code, Cursor, and Codex",
+        "Update harness/scripts/lint-artifacts.mjs to validate epic_branch matches epic/<num>-<slug> when branch_mode is epic",
+        "Extend tests/harness/guards.test.ts and tests/harness/sync-and-linters.test.ts covering build main-protection denies, non-build main allowances, and malformed epic_branch rejection"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-3",
+      "title": "Ticket Telemetry Status Labels, plan_authorized Authority, pr_scope Reconciliation & doctor.mjs State",
+      "target": "harness-runtime",
+      "github_issue": "#14",
+      "wave": 2,
+      "depends_on": ["WI-1"],
+      "ac_ids": ["AC-002", "AC-003", "AC-004", "AC-005", "AC-007", "AC-008", "AC-010"],
+      "owned_paths": [
+        "harness/scripts/ticket-telemetry.mjs",
+        "harness/scripts/telemetry-hygiene.mjs",
+        "harness/scripts/doctor.mjs",
+        "tests/harness/ticket-telemetry-contract.test.ts",
+        "tests/harness/ticket-telemetry-queue.test.ts"
+      ],
+      "tasks": [
+        "Extend harness/scripts/telemetry-hygiene.mjs additively with approval.status plan_authorized while keeping schema_version 1.0 backward-compatible and preserving fail-closed exit-3 hygiene checks",
+        "Add status subcommand (in_progress|awaiting_epic_pr|clear) with fail-closed approved plan.md check, on-demand label toggle, and coalesced offline issue-status queueing; enforce fail-closed plan_authorized authority on publish (rejecting fast tiers and non-build phases) and support Epic gate: local telemetry",
+        "Extend evidence with pr_scope and fail-closed --base/manifest branch validation, and extend flush to delegate all epic-state mutations through epic-build-state.mjs (strict .flush.lock -> per-epic lock order, tracker removal last) covering wi-to-epic non-closure, epic-to-main single-count completion, trunk final-WI Epic closure, and unmerged CLOSED PR recovery",
+        "Extend harness/scripts/doctor.mjs with informational non-blocking reporting of active/halted .loop-studio/epic-state/ entries",
+        "Extend tests/harness/ticket-telemetry-contract.test.ts and tests/harness/ticket-telemetry-queue.test.ts covering status labels/coalescing, plan_authorized fail-closed checks, evidence branch consistency, delegated flush reconciliation, and doctor.mjs output"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-4",
+      "title": "package.json Aliases, .githooks/ Guards, GitHub Templates & Label Bootstrap",
+      "target": "repo-infra",
+      "github_issue": "#15",
+      "wave": 3,
+      "depends_on": ["WI-2", "WI-3"],
+      "ac_ids": ["AC-002", "AC-005", "AC-007", "AC-009", "AC-010"],
+      "owned_paths": [
+        "package.json",
+        ".githooks/pre-commit",
+        ".githooks/pre-push",
+        ".github/ISSUE_TEMPLATE/epic.yml",
+        ".github/pull_request_template.md",
+        "scripts/setup-github.sh",
+        "tests/harness/sync-and-linters.test.ts"
+      ],
+      "tasks": [
+        "Add telemetry:status and build:state script aliases to package.json with zero new dependencies and verify .gitignore, biome.json, and .github/workflows/ci.yml remain compliant",
+        "Harden .githooks/pre-commit (block LOOP_PHASE=build on main, detached-HEAD safe) and .githooks/pre-push (block LOOP_PHASE=build pushes when HEAD is main or stdin remote ref targets refs/heads/main)",
+        "Update .github/ISSUE_TEMPLATE/epic.yml (epic default first, trunk opt-in second), .github/pull_request_template.md (Closes vs Relates to #<wi> per PR scope and consolidated evidence guidance), and scripts/setup-github.sh (seed status:in-progress and status:awaiting-epic-pr labels)",
+        "Extend tests/harness/sync-and-linters.test.ts validating package.json aliases, epic.yml default branch_mode, .githooks/ guards, and .gitignore/biome.json .loop-studio exclusions"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-5",
+      "title": "Declarative loop.yaml Defaults, AGENTS.md, Skills, builder.md, Templates & 4-Tool Sync",
+      "target": "harness-agents",
+      "github_issue": "#16",
+      "wave": 4,
+      "depends_on": ["WI-4"],
+      "ac_ids": [
+        "AC-001",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "AC-007",
+        "AC-008",
+        "AC-009",
+        "AC-010"
+      ],
+      "owned_paths": [
+        "loop.yaml",
+        "AGENTS.md",
+        ".agents/skills/loop/SKILL.md",
+        ".agents/skills/loop-plan/SKILL.md",
+        ".agents/skills/loop-build/SKILL.md",
+        "harness/agents/builder.md",
+        "harness/templates/plan.md",
+        "harness/templates/loop-receipt.md",
+        "tests/harness/sync-and-linters.test.ts",
+        ".agents/hooks.json",
+        ".claude/**",
+        ".cursor/**",
+        ".codex/**",
+        "harness/generated/**"
+      ],
+      "tasks": [
+        "Update loop.yaml (planning.branching default_mode epic + opt_in_trunk_branch true, planning.build_gating, aligned phases.build, telemetry epic_state_dir/status_labels) and concisely update AGENTS.md within 24 KB budget",
+        "Update .agents/skills/loop-build/SKILL.md (<16 KB) for unified epic/WI/fast-tier gating, plan approval pre-flight, explicit overrides, portable orchestrator-managed git worktrees, inline LOOP_PHASE=build, safety hard-stops/resume, per-WI PR pauses, consolidated Epic Loop Receipt + rework downstream re-verification, branch-aware WI prompts, CI retry caps, and exit-2/3/offline recovery",
+        "Update .agents/skills/loop-plan/SKILL.md, harness/templates/plan.md, .agents/skills/loop/SKILL.md, harness/agents/builder.md (workspace: inherit), and harness/templates/loop-receipt.md (consolidated Work Item Roll-Up table)",
+        "Run npm run harness:sync and npm run harness:check for zero four-tool adapter drift, and update tests/harness/sync-and-linters.test.ts (updating builder workspace assertion to inherit per ADR-001 with --spec-change plus contract assertions for loop.yaml, builder.md, and canonical skills)"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-6",
+      "title": "LOOP.html Visual Infographic Epic-Build & Branching Updates",
+      "target": "harness-docs",
+      "github_issue": "#17",
+      "wave": 5,
+      "depends_on": ["WI-5"],
+      "ac_ids": [
+        "AC-001",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "AC-007",
+        "AC-008",
+        "AC-009",
+        "AC-010"
+      ],
+      "owned_paths": ["LOOP.html"],
+      "tasks": [
+        "Update LOOP.html in place across #h-sdlc-loop, #h-branching-ci, #h-four-tool, and #h-commands for epic-default vs opt-in trunk, loop-build <epic>/<work item>/fast-tier gating, overrides, safety halts, status labels, single-count ticket closure, main-commit/push guards, .loop-studio/epic-state/, and operator recovery callouts cross-checked verbatim against loop.yaml, AGENTS.md, and package.json",
+        "Update edited .diagram-frame[role=img][aria-label] descriptions, expand #h-branching-ci SVG viewBox height as needed, and ensure overflowing .diagram-frame containers are keyboard-focusable (tabindex=0 with visible focus outline) or responsive without clipping while preserving offline file:// and print usability",
+        "Perform manual desktop, narrow mobile viewport, and print preview visual inspection for consolidated PR review evidence"
+      ],
+      "verify_command": "npm run lint:docs-truth && npm run lint:secrets"
+    }
+  ]
+}
