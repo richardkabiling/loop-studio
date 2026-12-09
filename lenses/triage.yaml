@@ -5,15 +5,15 @@ axes:
   - resolution
 dispositions:
   - key: fix
-    action: Edit the current phase artifact (Intent, Design, Plan, or Build PR) directly before exiting this phase.
+    action: Confirmed and unambiguous; skip unnecessary exploration and proceed directly to Authoring in the current phase (intent, design, plan, build, or improve).
   - key: verify
-    action: Reproduce locally, verify against live repo truth, or run a timeboxed spike or discovery check before editing.
+    action: Unconfirmed defect, unknown repo truth, or empirical risk; enter Frontier Exploration using only the needed factual/empirical GRAPES activities (Explore, Research, or ephemeral Prototype) before authoring.
   - key: escalate
-    action: Re-grill stakeholders or reopen an earlier phase to resolve a missing decision, scope tradeoff, or upstream contradiction.
+    action: Missing stakeholder decision, scope/tradeoff ambiguity, substantive spec/* change, or upstream artifact contradiction; enter Frontier Exploration (Scout/Assess prep followed by human Grill) or reopen an earlier phase.
   - key: defer
-    action: Carry forward as an open item for a later phase or track as a non-blocking follow-up PR.
+    action: Carry forward as an open item for a later phase or track as a non-blocking follow-up.
   - key: drop
-    action: Discard and log for lens calibration.
+    action: Discard and log for loop-improve lens calibration (never silently applied to human PR review findings/comments at Distributed Gate; those promote to escalate, while pr-listen.mjs conservatively treats external PR comments as human-priority until bot differentiation is added per ADR-002).
 routing_rules:
   - when:
       validity:
