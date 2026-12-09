@@ -13,6 +13,11 @@ import {
 
 export const PR_EVIDENCE_MARKER = "<!-- loop-studio:pr-evidence v1 -->";
 export const PRE_APPROVAL_EXIT_CODE = 2;
+export const DEFAULT_FLUSH_LOCK_TTL_MS = 5 * 60 * 1000;
+
+export function issueKeyMarkerFor(symbolicKey) {
+  return `<!-- loop-studio:issue-key ${symbolicKey} -->`;
+}
 
 const VALID_PHASES = new Set(["intent", "design", "plan", "build", "improve"]);
 const VALID_GATES = new Set(["local", "distributed"]);
@@ -264,8 +269,9 @@ function loadJsonFileStrict(filePath, label) {
  * verification (`status: approved` for `intent`/`design`/`plan`; reject `status: draft`
  * on `improve`) before reading artifact contents or publishing telemetry.
  */
-function inspectArtifact({ root, phase, artifactPath }) {
-  const requiresApprovedArtifact = ARTIFACT_APPROVAL_PHASES.has(phase);
+function inspectArtifact({ root, phase, gate = "local", prNumber = null, artifactPath }) {
+  const requiresApprovedArtifact =
+    ARTIFACT_APPROVAL_PHASES.has(phase) && !(gate === "distributed" && prNumber);
 
   if (!artifactPath) {
     if (requiresApprovedArtifact) {
@@ -827,6 +833,1000 @@ export function upsertCommentByMarker({
 }
 
 /**
+ * Resolve shared git-common-dir roots for `.loop-studio/publish-queue/` and
+ * `.loop-studio/pending-prs/` so parallel git worktrees share one durable state dir.
+ *
+ * @param {string} [root]
+ */
+export function resolveSharedStateDirs(root = REPO_ROOT) {
+  const cfg = loadTelemetryConfig(root);
+  const resolvedRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+  let stateBase = resolvedRoot;
+
+  const probe = spawnSync("git", ["rev-parse", "--git-common-dir"], {
+    cwd: resolvedRoot,
+    encoding: "utf8",
+  });
+  if (probe.status === 0 && probe.stdout.trim()) {
+    const rawCommon = probe.stdout.trim();
+    const absCommon = path.isAbsolute(rawCommon)
+      ? rawCommon
+      : path.resolve(resolvedRoot, rawCommon);
+    const realCommon = fs.existsSync(absCommon) ? fs.realpathSync(absCommon) : absCommon;
+    stateBase = path.basename(realCommon) === ".git" ? path.dirname(realCommon) : realCommon;
+  }
+
+  return {
+    stateBase,
+    queueDir: path.resolve(stateBase, cfg.queue_dir),
+    pendingPrsDir: path.resolve(stateBase, cfg.pending_prs_dir),
+    resolvedRefsPath: path.resolve(stateBase, cfg.queue_dir, ".resolved-refs.json"),
+    flushLockPath: path.resolve(stateBase, cfg.queue_dir, ".flush.lock"),
+  };
+}
+
+/**
+ * Resolve active git worktree root and branch name (for `#TBD` patch scoping).
+ *
+ * @param {string} [root]
+ */
+export function getGitWorktreeContext(root = REPO_ROOT) {
+  const resolvedRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+  const top = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: resolvedRoot,
+    encoding: "utf8",
+  });
+  const worktreeRoot =
+    top.status === 0 && top.stdout.trim() && fs.existsSync(top.stdout.trim())
+      ? fs.realpathSync(top.stdout.trim())
+      : resolvedRoot;
+  const br = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    cwd: resolvedRoot,
+    encoding: "utf8",
+  });
+  const branch = br.status === 0 && br.stdout.trim() ? br.stdout.trim() : null;
+  return { worktreeRoot, branch };
+}
+
+function writeTextAtomic(filePath, text) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmpPath = path.join(
+    dir,
+    `.${path.basename(filePath)}.tmp.${process.pid}.${crypto.randomBytes(4).toString("hex")}`,
+  );
+  try {
+    fs.writeFileSync(tmpPath, text, "utf8");
+    fs.renameSync(tmpPath, filePath);
+  } catch (err) {
+    if (fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    throw err;
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  writeTextAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+function readResolvedRefs(resolvedRefsPath) {
+  if (!fs.existsSync(resolvedRefsPath)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(resolvedRefsPath, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function upsertResolvedRef(resolvedRefsPath, key, entry) {
+  const refsLockPath = `${resolvedRefsPath}.lock`;
+  let lock = { acquired: false, release: () => {} };
+  for (let i = 0; i < 10; i++) {
+    lock = acquireFlushLock(refsLockPath, 10_000);
+    if (lock.acquired) break;
+  }
+  if (!lock.acquired) {
+    throw new Error("Could not acquire .resolved-refs.json lock");
+  }
+  try {
+    const refs = readResolvedRefs(resolvedRefsPath);
+    refs[key] = { ...entry, resolved_at: new Date().toISOString() };
+    writeJsonAtomic(resolvedRefsPath, refs);
+    return refs[key];
+  } finally {
+    lock.release();
+  }
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+function acquireFlushLock(flushLockPath, ttlMs = DEFAULT_FLUSH_LOCK_TTL_MS) {
+  const dir = path.dirname(flushLockPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const token = crypto.randomBytes(8).toString("hex");
+  const payload = `${JSON.stringify(
+    { pid: process.pid, token, acquired_at: new Date().toISOString(), ttl_ms: ttlMs },
+    null,
+    2,
+  )}\n`;
+  const tmpLock = path.join(dir, `.${path.basename(flushLockPath)}.tmp.${process.pid}.${token}`);
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    fs.writeFileSync(tmpLock, payload, "utf8");
+    try {
+      fs.linkSync(tmpLock, flushLockPath);
+      return {
+        acquired: true,
+        release: () => {
+          try {
+            if (!fs.existsSync(flushLockPath)) return;
+            const current = JSON.parse(fs.readFileSync(flushLockPath, "utf8"));
+            if (current?.token === token) fs.unlinkSync(flushLockPath);
+          } catch {
+            // ignore release error
+          }
+        },
+      };
+    } catch (err) {
+      if (err?.code !== "EEXIST") throw err;
+      let existing = null;
+      let isFreshUnparseable = false;
+      try {
+        existing = JSON.parse(fs.readFileSync(flushLockPath, "utf8"));
+      } catch {
+        try {
+          const stat = fs.statSync(flushLockPath);
+          isFreshUnparseable = Date.now() - stat.mtimeMs < 2000;
+        } catch {
+          isFreshUnparseable = false;
+        }
+      }
+      if (isFreshUnparseable) {
+        return { acquired: false, lockHolder: null };
+      }
+      const acquiredAt = existing?.acquired_at ? Date.parse(existing.acquired_at) : 0;
+      const existingTtl =
+        typeof existing?.ttl_ms === "number" && existing.ttl_ms > 0 ? existing.ttl_ms : ttlMs;
+      const isExpired = !acquiredAt || Date.now() - acquiredAt > existingTtl;
+      const pidAlive = existing?.pid ? isPidAlive(existing.pid) : false;
+
+      if ((isExpired || !pidAlive) && attempt === 0) {
+        try {
+          fs.unlinkSync(flushLockPath);
+        } catch {
+          // raced with another clearer; retry linkSync once
+        }
+        continue;
+      }
+      return { acquired: false, lockHolder: existing };
+    } finally {
+      if (fs.existsSync(tmpLock)) {
+        try {
+          fs.unlinkSync(tmpLock);
+        } catch {
+          // ignore cleanup error
+        }
+      }
+    }
+  }
+  return { acquired: false, lockHolder: null };
+}
+
+function listQueueFiles(queueDir) {
+  if (!fs.existsSync(queueDir)) return [];
+  return fs
+    .readdirSync(queueDir)
+    .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+    .sort()
+    .map((f) => path.join(queueDir, f));
+}
+
+function listPendingPrFiles(pendingPrsDir) {
+  if (!fs.existsSync(pendingPrsDir)) return [];
+  return fs
+    .readdirSync(pendingPrsDir)
+    .filter((f) => f.endsWith(".json") && !f.startsWith("."))
+    .sort()
+    .map((f) => path.join(pendingPrsDir, f));
+}
+
+function enqueueOperation(queueDir, item) {
+  const stamp = new Date().toISOString().replace(/[-:.]/g, "");
+  const rand = crypto.randomBytes(4).toString("hex");
+  const queueId = `${stamp}-${rand}`;
+  const filePath = path.join(queueDir, `${queueId}.json`);
+  const record = {
+    id: queueId,
+    created_at: new Date().toISOString(),
+    attempts: 0,
+    last_error: null,
+    last_attempt_at: null,
+    ...item,
+  };
+  writeJsonAtomic(filePath, record);
+  return { queueId, queueFile: filePath, item: record };
+}
+
+/**
+ * Enforce strict `<repo-root>/docs/sdlc/` lexical and symlink containment for `file-issue`
+ * and `#TBD` local artifact patching (`AC-004`).
+ */
+export function assertSdlcArtifactPath(root, artifactPath) {
+  if (!artifactPath || typeof artifactPath !== "string") {
+    throw new Error("file-issue requires --artifact pointing inside docs/sdlc/");
+  }
+  const resolvedRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+  const sdlcRoot = path.join(resolvedRoot, "docs", "sdlc");
+  const abs = path.isAbsolute(artifactPath)
+    ? path.resolve(artifactPath)
+    : path.resolve(resolvedRoot, artifactPath);
+
+  if (!abs.startsWith(`${sdlcRoot}${path.sep}`)) {
+    throw new Error("Artifact path must reside strictly inside <repo-root>/docs/sdlc/");
+  }
+  if (!fs.existsSync(abs)) {
+    throw new Error(`Artifact '${relPath(abs, resolvedRoot)}' does not exist`);
+  }
+  const realAbs = fs.realpathSync(abs);
+  const realSdlcRoot = fs.existsSync(sdlcRoot) ? fs.realpathSync(sdlcRoot) : sdlcRoot;
+  if (!realAbs.startsWith(`${realSdlcRoot}${path.sep}`)) {
+    throw new Error("Artifact symlink escapes <repo-root>/docs/sdlc/");
+  }
+  if (!fs.statSync(realAbs).isFile()) {
+    throw new Error(`Artifact '${relPath(realAbs, resolvedRoot)}' is not a regular file`);
+  }
+  return {
+    resolvedRoot,
+    realAbs,
+    artifactRelPath: relPath(realAbs, resolvedRoot),
+  };
+}
+
+function assertGoverningApprovalForFiling({ kind, realAbs, workItemId }) {
+  if (kind === "epic") {
+    const content = fs.readFileSync(realAbs, "utf8");
+    const { data } = parseFrontmatter(content);
+    const status = typeof data?.status === "string" ? data.status.trim().toLowerCase() : null;
+    if (status !== "approved") {
+      throw new PreApprovalError(
+        `Cannot file Epic issue before approval (status: ${status || "missing"}; requires approved)`,
+      );
+    }
+    return { frontmatter: data };
+  }
+
+  if (kind === "work-item") {
+    const planPath = path.join(path.dirname(realAbs), "plan.md");
+    if (!fs.existsSync(planPath)) {
+      throw new PreApprovalError("Cannot file Work Item issue: sibling plan.md does not exist");
+    }
+    const { data: planFm } = parseFrontmatter(fs.readFileSync(planPath, "utf8"));
+    const status = typeof planFm?.status === "string" ? planFm.status.trim().toLowerCase() : null;
+    if (status !== "approved") {
+      throw new PreApprovalError(
+        `Cannot file Work Item issue before plan approval (plan.md status: ${status || "missing"}; requires approved)`,
+      );
+    }
+    const manifest = loadJsonFileStrict(realAbs, "work-items.json");
+    const items = Array.isArray(manifest.work_items) ? manifest.work_items : [];
+    const wi = items.find((item) => item?.id === workItemId);
+    if (!wi) {
+      throw new Error(`Work item '${workItemId}' not found in work-items.json`);
+    }
+    return { manifest, workItem: wi };
+  }
+
+  throw new Error(`Invalid --kind '${kind}': expected 'epic' or 'work-item'`);
+}
+
+function patchTbdPlaceholder({ kind, realAbs, issueNumber, workItemId = null, force = false }) {
+  const ref = `#${issueNumber}`;
+  if (kind === "epic") {
+    const raw = fs.readFileSync(realAbs, "utf8");
+    const fmMatch = raw.match(/^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n?[\s\S]*)$/);
+    if (!fmMatch) {
+      throw new Error("Cannot patch github_epic: artifact is missing YAML frontmatter");
+    }
+    const fmBlock = fmMatch[2];
+    const lineRe = /^(\s*github_epic\s*:\s*)(["']?)(#?(?:TBD|\d+))\2(\s*(?:#.*)?)$/m;
+    const hit = fmBlock.match(lineRe);
+    if (!hit) {
+      throw new Error("Cannot patch github_epic: field not found in frontmatter");
+    }
+    const current = hit[3];
+    if (current === ref) return { patched: false, reason: "already_matches" };
+    if (!/^#?TBD$/i.test(current) && !force) {
+      throw new Error(
+        `Refusing to overwrite existing github_epic '${current}' with '${ref}' without --force`,
+      );
+    }
+    const updatedFm = fmBlock.replace(lineRe, `$1"${ref}"$4`);
+    writeTextAtomic(realAbs, `${fmMatch[1]}${updatedFm}${fmMatch[3]}`);
+    return { patched: true };
+  }
+
+  const manifest = loadJsonFileStrict(realAbs, "work-items.json");
+  const items = Array.isArray(manifest.work_items) ? manifest.work_items : [];
+  const wi = items.find((item) => item?.id === workItemId);
+  if (!wi) {
+    throw new Error(`Cannot patch github_issue: work item '${workItemId}' not found`);
+  }
+  const current = String(wi.github_issue || "").trim();
+  if (current === ref) return { patched: false, reason: "already_matches" };
+  if (current && !/^#?TBD$/i.test(current) && !force) {
+    throw new Error(
+      `Refusing to overwrite existing github_issue '${current}' for ${workItemId} with '${ref}' without --force`,
+    );
+  }
+  wi.github_issue = ref;
+  writeJsonAtomic(realAbs, manifest);
+  return { patched: true };
+}
+
+function findOrCreateIssueRemote({ repo, marker, title, body, labels = [], ghRunner, cwd }) {
+  const listRes = ghRunner(
+    [
+      "issue",
+      "list",
+      "--repo",
+      repo,
+      "--state",
+      "all",
+      "--search",
+      marker,
+      "--json",
+      "number,url,body",
+      "--limit",
+      "20",
+    ],
+    { cwd },
+  );
+  if (listRes.status !== 0) {
+    throw new Error(
+      `gh issue list failed for ${repo}: ${(listRes.stderr || "").trim() || "unknown error"}`,
+    );
+  }
+  let existingList = [];
+  if (listRes.stdout.trim()) {
+    try {
+      existingList = JSON.parse(listRes.stdout);
+    } catch (err) {
+      throw new Error(
+        `Failed to parse gh issue list output: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+  const matched = Array.isArray(existingList)
+    ? existingList.find((it) => typeof it?.body === "string" && it.body.includes(marker))
+    : null;
+  if (matched?.number) {
+    return {
+      status: "reused",
+      issueNumber: Number(matched.number),
+      url: matched.url || null,
+    };
+  }
+
+  const createArgs = ["issue", "create", "--repo", repo, "--title", title, "--body-file", "-"];
+  for (const label of labels) {
+    createArgs.push("--label", String(label));
+  }
+  const createRes = ghRunner(createArgs, { cwd, input: body });
+  if (createRes.status !== 0) {
+    throw new Error(
+      `gh issue create failed for ${repo}: ${(createRes.stderr || "").trim() || "unknown error"}`,
+    );
+  }
+  const out = createRes.stdout.trim();
+  const urlMatch = out.match(/https?:\/\/[^\s]+\/issues\/(\d+)/);
+  const numMatch = urlMatch || out.match(/#?(\d+)/);
+  if (!numMatch) {
+    throw new Error(`Could not parse issue number from gh issue create output: '${out}'`);
+  }
+  return {
+    status: "created",
+    issueNumber: Number(numMatch[1]),
+    url: urlMatch ? urlMatch[0] : null,
+  };
+}
+
+/**
+ * Post-approval GitHub Epic / Work Item issue filing (`AC-004`, `AC-007`, `AC-010`).
+ *
+ * @param {Record<string, any>} options
+ * @param {{ ghRunner?: GhRunner }} [deps]
+ */
+export function fileIssue(options, { ghRunner = defaultGhRunner } = {}) {
+  const root = options.root || REPO_ROOT;
+  const kind = options.kind;
+  const symbolicKey = options.symbolicKey || options.key;
+  const workItemId = options.workItemId || null;
+
+  if (!symbolicKey || typeof symbolicKey !== "string") {
+    throw new Error("file-issue requires a symbolic --key (e.g., epic:001 or wi:001-WI-1)");
+  }
+  if (kind === "work-item" && !workItemId) {
+    throw new Error("file-issue --kind work-item requires --wi <work-item-id>");
+  }
+
+  const { realAbs, artifactRelPath } = assertSdlcArtifactPath(root, options.artifactPath);
+  assertGoverningApprovalForFiling({ kind, realAbs, workItemId });
+
+  const title = String(options.title || "").trim();
+  if (!title) {
+    throw new Error("file-issue requires a non-empty --title");
+  }
+  let rawBody = String(options.body || "");
+  if (options.bodyFile) {
+    if (!fs.existsSync(options.bodyFile) || !fs.statSync(options.bodyFile).isFile()) {
+      throw new Error(`Failed to read --body-file '${options.bodyFile}': file does not exist`);
+    }
+    rawBody = fs.readFileSync(options.bodyFile, "utf8");
+  }
+  const marker = issueKeyMarkerFor(symbolicKey);
+  const body = rawBody.includes(marker) ? rawBody : `${marker}\n${rawBody}`.trim();
+  const labels = Array.isArray(options.labels) ? options.labels.map(String).filter(Boolean) : [];
+
+  const config = loadTelemetryConfig(root);
+  const hygiene = scanPayloadForHygiene(
+    { kind, symbolicKey, title, labels, body, artifactRelPath },
+    { renderedMarkdown: body, kind: "telemetry", maxBytes: config.max_telemetry_comment_bytes },
+  );
+  if (!hygiene.ok) {
+    return {
+      status: "hygiene_blocked",
+      exitCode: HYGIENE_EXIT_CODE,
+      violations: hygiene.violations,
+    };
+  }
+
+  if (options.dryRun) {
+    return {
+      status: "dry_run",
+      kind,
+      symbolicKey,
+      title,
+      labels,
+      artifactRelPath,
+      body,
+    };
+  }
+
+  const repo = resolveRepoSlug(root, options.repo || null);
+  const stateDirs = resolveSharedStateDirs(root);
+  const wt = getGitWorktreeContext(root);
+
+  if (options.queueOnly) {
+    const q = enqueueOperation(stateDirs.queueDir, {
+      type: "create-issue",
+      stage: "create_pending",
+      kind,
+      symbolic_key: symbolicKey,
+      issue_key_marker: marker,
+      work_item_id: workItemId,
+      title,
+      body,
+      labels,
+      repo,
+      artifact_rel_path: artifactRelPath,
+      origin_branch: wt.branch,
+      origin_worktree_root: wt.worktreeRoot,
+      force: Boolean(options.force),
+      resolved_issue_number: null,
+      resolved_url: null,
+    });
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      symbolicKey,
+      reason: "queue_only",
+    };
+  }
+
+  try {
+    const remote = findOrCreateIssueRemote({
+      repo,
+      marker,
+      title,
+      body,
+      labels,
+      ghRunner,
+      cwd: root,
+    });
+    upsertResolvedRef(stateDirs.resolvedRefsPath, symbolicKey, {
+      kind: "issue",
+      number: remote.issueNumber,
+      url: remote.url,
+    });
+    const patchRes = patchTbdPlaceholder({
+      kind,
+      realAbs,
+      issueNumber: remote.issueNumber,
+      workItemId,
+      force: Boolean(options.force),
+    });
+    if (!options.noFlush) {
+      flushQueue({ root, opportunistic: true, repo }, { ghRunner });
+    }
+    return {
+      status: remote.status,
+      issueNumber: remote.issueNumber,
+      url: remote.url,
+      symbolicKey,
+      patched: patchRes.patched,
+    };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    const q = enqueueOperation(stateDirs.queueDir, {
+      type: "create-issue",
+      stage: "create_pending",
+      kind,
+      symbolic_key: symbolicKey,
+      issue_key_marker: marker,
+      work_item_id: workItemId,
+      title,
+      body,
+      labels,
+      repo,
+      artifact_rel_path: artifactRelPath,
+      origin_branch: wt.branch,
+      origin_worktree_root: wt.worktreeRoot,
+      force: Boolean(options.force),
+      resolved_issue_number: null,
+      resolved_url: null,
+    });
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      symbolicKey,
+      reason,
+    };
+  }
+}
+
+function resolveTargetFromLocalState({ targetKey, stateDirs }) {
+  if (!targetKey) return null;
+  const refs = readResolvedRefs(stateDirs.resolvedRefsPath);
+  const hit = refs[targetKey];
+  if (
+    hit &&
+    (hit.kind === "issue" || hit.kind === "pr") &&
+    Number.isInteger(hit.number) &&
+    hit.number > 0
+  ) {
+    return { kind: hit.kind, number: hit.number };
+  }
+  if (targetKey.startsWith("branch:")) {
+    const branchName = targetKey.slice("branch:".length);
+    for (const prFile of listPendingPrFiles(stateDirs.pendingPrsDir)) {
+      try {
+        const entry = JSON.parse(fs.readFileSync(prFile, "utf8"));
+        if (entry?.head_branch === branchName && entry?.pr_number) {
+          return { kind: "pr", number: Number(entry.pr_number) };
+        }
+      } catch {
+        // ignore corrupt tracker file
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Chronologically process `.loop-studio/publish-queue/` and reconcile `.loop-studio/pending-prs/`
+ * under an exclusive `.flush.lock` with PID + TTL stale-lock recovery (`AC-007`, `AC-008`).
+ *
+ * @param {Record<string, any>} [options]
+ * @param {{ ghRunner?: GhRunner }} [deps]
+ */
+export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
+  const root = options.root || REPO_ROOT;
+  const opportunistic = Boolean(options.opportunistic);
+  const skipPrNumbers = new Set((options.skipPrNumbers || []).map(Number));
+  const stateDirs = resolveSharedStateDirs(root);
+
+  const initialQueue = listQueueFiles(stateDirs.queueDir);
+  const initialPrs = listPendingPrFiles(stateDirs.pendingPrsDir).filter((fp) => {
+    const m = path.basename(fp).match(/^pr-(\d+)\.json$/);
+    return !m || !skipPrNumbers.has(Number(m[1]));
+  });
+
+  if (opportunistic && initialQueue.length === 0 && initialPrs.length === 0) {
+    return {
+      status: "noop",
+      created: [],
+      patched: [],
+      flushed: [],
+      reconciledMerged: [],
+      reconciledClosed: [],
+      pendingPlaceholderPatches: [],
+      failed: [],
+    };
+  }
+
+  const lock = acquireFlushLock(
+    stateDirs.flushLockPath,
+    options.lockTtlMs ?? DEFAULT_FLUSH_LOCK_TTL_MS,
+  );
+  if (!lock.acquired) {
+    return {
+      status: opportunistic ? "skipped_locked" : "locked",
+      reason: "flush_lock_active",
+      lockHolder: lock.lockHolder || null,
+      created: [],
+      patched: [],
+      flushed: [],
+      reconciledMerged: [],
+      reconciledClosed: [],
+      pendingPlaceholderPatches: [],
+      failed: [],
+    };
+  }
+
+  const created = [];
+  const patched = [];
+  const flushed = [];
+  const reconciledMerged = [];
+  const reconciledClosed = [];
+  const pendingPlaceholderPatches = [];
+  const failed = [];
+
+  try {
+    const wt = getGitWorktreeContext(root);
+    const queueFiles = listQueueFiles(stateDirs.queueDir);
+    const createItems = [];
+    const publishItems = [];
+
+    for (const fp of queueFiles) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+        if (parsed?.type === "create-issue") createItems.push({ fp, item: parsed });
+        else if (parsed?.type === "publish-telemetry") publishItems.push({ fp, item: parsed });
+      } catch (err) {
+        failed.push({
+          file: path.basename(fp),
+          error: `Corrupt queue JSON: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    }
+
+    // 1. Process create-issue items first (including cross-worktree patch_pending lifecycle)
+    for (const { fp, item } of createItems) {
+      try {
+        const repo = item.repo || resolveRepoSlug(root, options.repo || null);
+        let issueNumber = item.resolved_issue_number ?? null;
+        let url = item.resolved_url ?? null;
+        let remoteAction = null;
+
+        if (item.stage !== "patch_pending") {
+          const remote = findOrCreateIssueRemote({
+            repo,
+            marker: item.issue_key_marker || issueKeyMarkerFor(item.symbolic_key),
+            title: item.title,
+            body: item.body,
+            labels: item.labels || [],
+            ghRunner,
+            cwd: root,
+          });
+          issueNumber = remote.issueNumber;
+          url = remote.url;
+          remoteAction = remote.status;
+          upsertResolvedRef(stateDirs.resolvedRefsPath, item.symbolic_key, {
+            kind: "issue",
+            number: issueNumber,
+            url,
+          });
+          created.push({
+            id: item.id,
+            symbolicKey: item.symbolic_key,
+            issueNumber,
+            url,
+            action: remoteAction,
+          });
+        }
+
+        const sameWorktree =
+          (!item.origin_worktree_root || item.origin_worktree_root === wt.worktreeRoot) &&
+          (!item.origin_branch || item.origin_branch === wt.branch);
+
+        if (sameWorktree) {
+          const { realAbs } = assertSdlcArtifactPath(root, item.artifact_rel_path);
+          const patchRes = patchTbdPlaceholder({
+            kind: item.kind,
+            realAbs,
+            issueNumber,
+            workItemId: item.work_item_id || null,
+            force: Boolean(item.force),
+          });
+          patched.push({
+            id: item.id,
+            symbolicKey: item.symbolic_key,
+            issueNumber,
+            artifactRelPath: item.artifact_rel_path,
+            patched: patchRes.patched,
+          });
+          fs.unlinkSync(fp);
+        } else {
+          const updatedItem = {
+            ...item,
+            stage: "patch_pending",
+            resolved_issue_number: issueNumber,
+            resolved_url: url,
+            last_error: null,
+          };
+          writeJsonAtomic(fp, updatedItem);
+          pendingPlaceholderPatches.push({
+            id: item.id,
+            symbolicKey: item.symbolic_key,
+            issueNumber,
+            artifactRelPath: item.artifact_rel_path,
+            originBranch: item.origin_branch,
+            originWorktreeRoot: item.origin_worktree_root,
+          });
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        writeJsonAtomic(fp, {
+          ...item,
+          attempts: (item.attempts || 0) + 1,
+          last_error: errMsg,
+          last_attempt_at: new Date().toISOString(),
+        });
+        failed.push({
+          id: item.id,
+          type: "create-issue",
+          symbolicKey: item.symbolic_key,
+          error: errMsg,
+        });
+      }
+    }
+
+    // 2. Reconcile tracked pending PRs (MERGED -> publish distributed; CLOSED -> discard; OPEN -> keep)
+    const closedPrNumbers = new Set();
+    for (const prFile of listPendingPrFiles(stateDirs.pendingPrsDir)) {
+      let entry;
+      try {
+        entry = JSON.parse(fs.readFileSync(prFile, "utf8"));
+      } catch (err) {
+        failed.push({
+          file: path.basename(prFile),
+          error: `Corrupt pending-prs JSON: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        continue;
+      }
+      const prNum = Number(entry?.pr_number);
+      if (!prNum || skipPrNumbers.has(prNum)) continue;
+
+      try {
+        const repo = entry.repo || resolveRepoSlug(root, options.repo || null);
+        const viewRes = ghRunner(
+          [
+            "pr",
+            "view",
+            String(prNum),
+            "--repo",
+            repo,
+            "--json",
+            "state,mergedAt,mergeCommit,headRefOid,url",
+          ],
+          { cwd: root },
+        );
+        if (viewRes.status !== 0) {
+          throw new Error(
+            `gh pr view #${prNum} failed: ${(viewRes.stderr || "").trim() || "unknown error"}`,
+          );
+        }
+        const prInfo = JSON.parse(viewRes.stdout || "{}");
+        const state = String(prInfo.state || "").toUpperCase();
+
+        if (state === "MERGED") {
+          const targetIssue =
+            entry.canonical_target?.kind === "issue" ? entry.canonical_target.number : null;
+          const distRes = publishTelemetry(
+            {
+              root,
+              repo,
+              epicId: entry.epic_id ?? null,
+              slug: entry.slug ?? null,
+              phase: entry.phase || "build",
+              gate: "distributed",
+              tier: entry.tier || "standard",
+              target: entry.target ?? null,
+              workItemId: entry.work_item_id ?? null,
+              issueNumber: targetIssue,
+              prNumber: prNum,
+              branch: entry.head_branch ?? null,
+              artifactPath: entry.artifact_path ?? null,
+              commitSha: prInfo.mergeCommit?.oid || prInfo.headRefOid || null,
+              approvalStatus: "merged",
+              timestamp: prInfo.mergedAt || new Date().toISOString(),
+              noFlush: true,
+              queueOnError: false,
+            },
+            { ghRunner },
+          );
+          if (distRes.status === "published") {
+            fs.unlinkSync(prFile);
+            reconciledMerged.push({
+              prNumber: prNum,
+              target: distRes.target,
+              milestoneId: distRes.record?.milestone_id || null,
+            });
+          } else {
+            throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
+          }
+        } else if (state === "CLOSED") {
+          closedPrNumbers.add(prNum);
+          fs.unlinkSync(prFile);
+          reconciledClosed.push({ prNumber: prNum });
+        }
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        failed.push({ type: "pending-pr", prNumber: prNum, error: errMsg });
+      }
+    }
+
+    // 3. Process publish-telemetry items in chronological order
+    const config = loadTelemetryConfig(root);
+    for (const { fp, item } of publishItems) {
+      // Discard unsent queued distributed-gate records for PRs closed without merging (AC-001)
+      const itemPrNum = item.record?.links?.pr_number ?? null;
+      if (
+        item.record?.gate === "distributed" &&
+        itemPrNum &&
+        closedPrNumbers.has(Number(itemPrNum))
+      ) {
+        fs.unlinkSync(fp);
+        continue;
+      }
+
+      try {
+        let target = item.concrete_target || null;
+        if (!target && item.target_key) {
+          target = resolveTargetFromLocalState({ targetKey: item.target_key, stateDirs });
+        }
+        if (!target) continue; // Dependency not yet resolved; keep queued cleanly
+
+        const record = {
+          ...item.record,
+          canonical_target: target,
+          links: {
+            ...item.record.links,
+            pr_number:
+              item.record.links?.pr_number ?? (target.kind === "pr" ? target.number : null),
+          },
+        };
+        const schemaCheck = validateTelemetryRecord(record);
+        if (!schemaCheck.ok) {
+          throw new Error(
+            `Queued record failed schema v1 validation: ${schemaCheck.errors.join("; ")}`,
+          );
+        }
+        const body = renderTelemetryComment(record);
+        const hygiene = scanPayloadForHygiene(record, {
+          renderedMarkdown: body,
+          kind: "telemetry",
+          maxBytes: config.max_telemetry_comment_bytes,
+        });
+        if (!hygiene.ok) {
+          throw new Error(
+            `Queued record failed hygiene check: ${hygiene.violations.map((v) => v.rule).join(", ")}`,
+          );
+        }
+
+        const repo = item.repo || resolveRepoSlug(root, options.repo || null);
+        const upsert = upsertCommentByMarker({
+          repo,
+          issueNumber: target.number,
+          marker: telemetryMarkerFor(record.milestone_id),
+          body,
+          ghRunner,
+          dryRun: false,
+          cwd: root,
+        });
+        fs.unlinkSync(fp);
+        flushed.push({
+          id: item.id,
+          milestoneId: record.milestone_id,
+          target,
+          action: upsert.action,
+          commentId: upsert.commentId,
+        });
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        writeJsonAtomic(fp, {
+          ...item,
+          attempts: (item.attempts || 0) + 1,
+          last_error: errMsg,
+          last_attempt_at: new Date().toISOString(),
+        });
+        failed.push({
+          id: item.id,
+          type: "publish-telemetry",
+          milestoneId: item.milestone_id,
+          error: errMsg,
+        });
+      }
+    }
+
+    return {
+      status: "ok",
+      created,
+      patched,
+      flushed,
+      reconciledMerged,
+      reconciledClosed,
+      pendingPlaceholderPatches,
+      failed,
+    };
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * Inspect pending telemetry queue depth, failed items, placeholder patches, and tracked PRs
+ * for informational `doctor.mjs` and `loop` router status reporting.
+ *
+ * @param {string} [root]
+ */
+export function getTelemetryQueueStatus(root = REPO_ROOT) {
+  const stateDirs = resolveSharedStateDirs(root);
+  const queueFiles = listQueueFiles(stateDirs.queueDir);
+  const pendingPrFiles = listPendingPrFiles(stateDirs.pendingPrsDir);
+
+  let pendingCount = 0;
+  let failedCount = 0;
+  let patchPendingCount = 0;
+  const failedItems = [];
+
+  for (const fp of queueFiles) {
+    pendingCount += 1;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+      if (parsed?.stage === "patch_pending") patchPendingCount += 1;
+      if (parsed?.last_error) {
+        failedCount += 1;
+        failedItems.push({
+          id: parsed.id || path.basename(fp),
+          type: parsed.type || "unknown",
+          error: parsed.last_error,
+        });
+      }
+    } catch {
+      failedCount += 1;
+      failedItems.push({ id: path.basename(fp), type: "corrupt", error: "unreadable JSON" });
+    }
+  }
+
+  return {
+    queueDir: stateDirs.queueDir,
+    pendingPrsDir: stateDirs.pendingPrsDir,
+    pendingCount,
+    failedCount,
+    patchPendingCount,
+    pendingPrCount: pendingPrFiles.length,
+    failedItems,
+  };
+}
+
+/**
  * Assemble, validate, hygiene-check, and publish a single milestone telemetry comment.
  *
  * @param {Record<string, any>} options
@@ -849,7 +1849,14 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   }
 
   const config = loadTelemetryConfig(root);
-  const artifactInfo = inspectArtifact({ root, phase, artifactPath: options.artifactPath || null });
+  const prNumber = parseIssueRef(options.prNumber);
+  const artifactInfo = inspectArtifact({
+    root,
+    phase,
+    gate,
+    prNumber,
+    artifactPath: options.artifactPath || null,
+  });
 
   const fm = artifactInfo.frontmatter;
   const epicId = options.epicId ?? (fm?.epic_id ? String(fm.epic_id) : null);
@@ -861,8 +1868,8 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   const frontmatterIssue =
     ARTIFACT_APPROVAL_PHASES.has(phase) && fm?.github_epic ? parseIssueRef(fm.github_epic) : null;
   const explicitIssue = parseIssueRef(options.issueNumber);
-  const prNumber = parseIssueRef(options.prNumber);
 
+  const stateDirs = resolveSharedStateDirs(root);
   const routing = resolveCanonicalTarget({
     phase,
     issueNumber: explicitIssue ?? frontmatterIssue,
@@ -874,13 +1881,12 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   if (routing.status === "skipped") {
     return { status: "skipped", reason: routing.reason };
   }
-  if (routing.status === "deferred") {
-    return {
-      status: "deferred",
-      reason: routing.reason,
-      targetKey: routing.targetKey,
-    };
+
+  let resolvedTarget = routing.target;
+  if (routing.status === "deferred" && routing.targetKey) {
+    resolvedTarget = resolveTargetFromLocalState({ targetKey: routing.targetKey, stateDirs });
   }
+  const isDeferred = !resolvedTarget;
 
   const deterministicChecks = ingestChecks(options.checksJsonPath || null, options.checks || null);
   const { lensReview, triage, triageModel } = ingestLensAndTriage({
@@ -916,6 +1922,11 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
     options.approvalStatus ||
     (gate === "distributed" ? "merged" : prNumber ? "approved_with_pr" : "approved");
 
+  const canonicalTargetForValidation = resolvedTarget || {
+    kind: routing.targetKey?.startsWith("branch:") ? "pr" : "issue",
+    number: 1,
+  };
+
   const record = {
     schema_version: config.schema_version,
     milestone_id: milestoneId,
@@ -927,7 +1938,7 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
     tier,
     target,
     work_item_id: workItemId,
-    canonical_target: routing.target,
+    canonical_target: canonicalTargetForValidation,
     links: {
       artifact_path: artifactInfo.normalizedPath,
       pr_number: prNumber,
@@ -986,25 +1997,109 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   }
 
   const repo = resolveRepoSlug(root, options.repo || null);
-  const upsert = upsertCommentByMarker({
-    repo,
-    issueNumber: routing.target.number,
-    marker: telemetryMarkerFor(milestoneId),
-    body,
-    ghRunner,
-    dryRun: Boolean(options.dryRun),
-    cwd: root,
-  });
 
-  return {
-    status: options.dryRun ? "dry_run" : "published",
-    action: upsert.action,
-    commentId: upsert.commentId,
-    url: upsert.url,
-    target: routing.target,
-    record,
-    body,
-  };
+  if (isDeferred) {
+    if (options.dryRun) {
+      return {
+        status: "dry_run",
+        deferred: true,
+        targetKey: routing.targetKey,
+        record,
+        body,
+      };
+    }
+    const q = enqueueOperation(stateDirs.queueDir, {
+      type: "publish-telemetry",
+      repo,
+      milestone_id: milestoneId,
+      target_key: routing.targetKey,
+      concrete_target: null,
+      record,
+      body,
+    });
+    if (!options.noFlush) {
+      const flushRes = flushQueue({ root, opportunistic: true, repo }, { ghRunner });
+      const delivered = flushRes.flushed?.find((f) => f.id === q.queueId);
+      if (delivered) {
+        return {
+          status: "published",
+          action: delivered.action,
+          commentId: delivered.commentId,
+          target: delivered.target,
+          record: { ...record, canonical_target: delivered.target },
+          flushedImmediately: true,
+        };
+      }
+    }
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      milestoneId,
+      targetKey: routing.targetKey,
+      reason: routing.reason,
+      record,
+    };
+  }
+
+  if (options.dryRun) {
+    return {
+      status: "dry_run",
+      action: "dry_run",
+      commentId: null,
+      url: null,
+      target: resolvedTarget,
+      record,
+      body,
+    };
+  }
+
+  try {
+    const upsert = upsertCommentByMarker({
+      repo,
+      issueNumber: resolvedTarget.number,
+      marker: telemetryMarkerFor(milestoneId),
+      body,
+      ghRunner,
+      dryRun: false,
+      cwd: root,
+    });
+
+    if (!options.noFlush) {
+      flushQueue({ root, opportunistic: true, repo }, { ghRunner });
+    }
+
+    return {
+      status: "published",
+      action: upsert.action,
+      commentId: upsert.commentId,
+      url: upsert.url,
+      target: resolvedTarget,
+      record,
+      body,
+    };
+  } catch (err) {
+    if (options.queueOnError === false) throw err;
+    const reason = err instanceof Error ? err.message : String(err);
+    const q = enqueueOperation(stateDirs.queueDir, {
+      type: "publish-telemetry",
+      repo,
+      milestone_id: milestoneId,
+      target_key: options.targetKey || null,
+      concrete_target: resolvedTarget,
+      record,
+      body,
+    });
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      milestoneId,
+      target: resolvedTarget,
+      reason,
+      record,
+    };
+  }
 }
 
 /**
@@ -1095,24 +2190,95 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
   }
 
   const repo = resolveRepoSlug(root, options.repo || null);
-  const upsert = upsertCommentByMarker({
+  if (options.dryRun) {
+    return {
+      status: "dry_run",
+      action: "dry_run",
+      commentId: null,
+      url: null,
+      prNumber,
+      body,
+    };
+  }
+
+  const stateDirs = resolveSharedStateDirs(root);
+  const headBranch = options.branch || fileData.branch || null;
+  const workItemId = options.workItemId || fileData.workItemId || null;
+
+  // Register/update tracked open PR in shared .loop-studio/pending-prs/
+  const prTrackerPath = path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
+  writeJsonAtomic(prTrackerPath, {
+    pr_number: prNumber,
     repo,
-    issueNumber: prNumber,
-    marker: PR_EVIDENCE_MARKER,
-    body,
-    ghRunner,
-    dryRun: Boolean(options.dryRun),
-    cwd: root,
+    head_branch: headBranch,
+    canonical_target: canonicalIssue
+      ? { kind: "issue", number: canonicalIssue }
+      : { kind: "pr", number: prNumber },
+    epic_id: options.epicId ?? fileData.epicId ?? null,
+    slug: options.slug ?? fileData.slug ?? null,
+    phase: options.phase || fileData.phase || "build",
+    target: options.target ?? fileData.target ?? null,
+    work_item_id: workItemId,
+    tier: options.tier || fileData.tier || "standard",
+    artifact_path: options.artifactPath ?? fileData.artifactPath ?? null,
+    updated_at: new Date().toISOString(),
   });
 
-  return {
-    status: options.dryRun ? "dry_run" : "published",
-    action: upsert.action,
-    commentId: upsert.commentId,
-    url: upsert.url,
-    prNumber,
-    body,
-  };
+  // For ticketless runs (no linked canonical Issue), bind symbolic branch:* / wi:* keys to this PR
+  if (!canonicalIssue) {
+    if (headBranch) {
+      upsertResolvedRef(stateDirs.resolvedRefsPath, `branch:${headBranch}`, {
+        kind: "pr",
+        number: prNumber,
+      });
+    }
+    if (workItemId) {
+      upsertResolvedRef(stateDirs.resolvedRefsPath, `wi:${workItemId}`, {
+        kind: "pr",
+        number: prNumber,
+      });
+    }
+  }
+
+  try {
+    const upsert = upsertCommentByMarker({
+      repo,
+      issueNumber: prNumber,
+      marker: PR_EVIDENCE_MARKER,
+      body,
+      ghRunner,
+      dryRun: false,
+      cwd: root,
+    });
+
+    let flushResult = null;
+    if (!options.noFlush) {
+      flushResult = flushQueue(
+        { root, opportunistic: true, repo, skipPrNumbers: [prNumber] },
+        { ghRunner },
+      );
+    }
+
+    return {
+      status: "published",
+      action: upsert.action,
+      commentId: upsert.commentId,
+      url: upsert.url,
+      prNumber,
+      pendingPrRegistered: true,
+      ...(flushResult ? { flush: flushResult } : {}),
+      body,
+    };
+  } catch (err) {
+    const warning = err instanceof Error ? err.message : String(err);
+    return {
+      status: "warning",
+      warning,
+      prNumber,
+      pendingPrRegistered: true,
+      body,
+    };
+  }
 }
 
 function parseCliArgs(argv) {
@@ -1127,6 +2293,7 @@ function parseCliArgs(argv) {
     check: [],
     guard: [],
     proof: [],
+    label: [],
   };
   const multiFlags = new Set([
     "guard-results",
@@ -1137,6 +2304,7 @@ function parseCliArgs(argv) {
     "check",
     "guard",
     "proof",
+    "label",
   ]);
 
   for (let i = 0; i < argv.length; i++) {
@@ -1183,8 +2351,10 @@ function printHelp() {
   console.log(
     [
       "Usage:",
-      "  node harness/scripts/ticket-telemetry.mjs publish --phase <p> --gate <local|distributed> --tier <t> [--epic <id>] [--slug <s>] [--target <t>] [--wi <id>] [--issue <num>] [--pr <num>] [--artifact <path>] [--commit <sha>] [--rev <rev>] [--tool <name>] [--session-model <m>] [--reviewer-model <m>...] [--lens <id>...] [--rounds <n>] [--jev-result <path>] [--route-result <path>] [--guard-results <path>...] [--checks-json <path>] [--deferred <text>...] [--repo <owner/name>] [--dry-run]",
-      "  node harness/scripts/ticket-telemetry.mjs evidence --pr <num> [--canonical-issue <num>] [--evidence-json <path>] [--ac <AC-ID=verification>...] [--check <text>...] [--guard <text>...] [--checks-json <path>] [--guard-results <path>...] [--lens-summary <text>] [--deferred <text>...] [--proof <text>...] [--repo <owner/name>] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs file-issue --kind <epic|work-item> --artifact <docs/sdlc/...> --key <epic:id|wi:id> --title <text> [--wi <WI-id>] [--body <text> | --body-file <path>] [--label <l>...] [--repo <owner/name>] [--queue-only] [--force] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs publish --phase <p> --gate <local|distributed> --tier <t> [--epic <id>] [--slug <s>] [--target <t>] [--wi <id>] [--issue <num>] [--pr <num>] [--target-key <key>] [--branch <name>] [--artifact <path>] [--commit <sha>] [--rev <rev>] [--tool <name>] [--session-model <m>] [--reviewer-model <m>...] [--lens <id>...] [--rounds <n>] [--jev-result <path>] [--route-result <path>] [--guard-results <path>...] [--checks-json <path>] [--deferred <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs evidence --pr <num> [--canonical-issue <num>] [--branch <name>] [--wi <id>] [--epic <id>] [--slug <s>] [--phase <p>] [--target <t>] [--tier <t>] [--artifact <path>] [--evidence-json <path>] [--ac <AC-ID=verification>...] [--check <text>...] [--guard <text>...] [--checks-json <path>] [--guard-results <path>...] [--lens-summary <text>] [--deferred <text>...] [--proof <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs flush [--repo <owner/name>]",
     ].join("\n"),
   );
 }
@@ -1201,7 +2371,28 @@ if (isMain) {
 
   try {
     let result;
-    if (cmd === "publish") {
+    if (cmd === "file-issue") {
+      result = fileIssue({
+        kind: args.kind,
+        artifactPath: args.artifact || null,
+        symbolicKey: args.key || null,
+        workItemId: args.wi || null,
+        title: args.title || "",
+        body: args.body || "",
+        bodyFile: args["body-file"] || null,
+        labels: args.label,
+        repo: args.repo || null,
+        queueOnly: Boolean(args["queue-only"]),
+        force: Boolean(args.force),
+        noFlush: Boolean(args["no-flush"]),
+        dryRun: Boolean(args["dry-run"]),
+      });
+    } else if (cmd === "flush") {
+      result = flushQueue({
+        repo: args.repo || null,
+        opportunistic: false,
+      });
+    } else if (cmd === "publish") {
       result = publishTelemetry({
         phase: args.phase,
         gate: args.gate || "local",
@@ -1232,12 +2423,21 @@ if (isMain) {
         outputTokens: parseOptionalNonNegNumber(args["output-tokens"], "output-tokens"),
         approvalStatus: args["approval-status"] || null,
         repo: args.repo || null,
+        noFlush: Boolean(args["no-flush"]),
         dryRun: Boolean(args["dry-run"]),
       });
     } else if (cmd === "evidence") {
       result = publishEvidence({
         prNumber: args.pr,
         canonicalIssue: args["canonical-issue"] || null,
+        branch: args.branch || null,
+        workItemId: args.wi || null,
+        epicId: args.epic || null,
+        slug: args.slug || null,
+        phase: args.phase || null,
+        target: args.target || null,
+        tier: args.tier || null,
+        artifactPath: args.artifact || null,
         evidenceJsonPath: args["evidence-json"] || null,
         acVerifications: args.ac.length > 0 ? args.ac.map(parseAcFlag) : undefined,
         deterministicChecks: args.check.length > 0 ? args.check : undefined,
@@ -1248,6 +2448,7 @@ if (isMain) {
         deferredItems: args.deferred.length > 0 ? args.deferred : undefined,
         proofRefs: args.proof.length > 0 ? args.proof : undefined,
         repo: args.repo || null,
+        noFlush: Boolean(args["no-flush"]),
         dryRun: Boolean(args["dry-run"]),
       });
     } else {
