@@ -167,9 +167,26 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
 
     const loop = readYaml("loop.yaml");
     const loopTargetIds = loop.targets.map((t: { id: string }) => t.id);
+    const epic = readYaml(".github/ISSUE_TEMPLATE/epic.yml");
+    expect(epic.name).toBe("Epic");
+    expect(epic.description).toContain("post-intent");
     const wi = readYaml(".github/ISSUE_TEMPLATE/work-item.yml");
+    expect(wi.description).toContain("post-plan");
     const targetField = wi.body.find((b: { id: string }) => b.id === "target");
     expect(targetField.attributes.options).toEqual(loopTargetIds);
+
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    for (const script of [
+      "telemetry:file-issue",
+      "telemetry:publish",
+      "telemetry:evidence",
+      "telemetry:flush",
+    ]) {
+      expect(pkg.scripts[script]).toContain("harness/scripts/ticket-telemetry.mjs");
+    }
+    const biome = JSON.parse(fs.readFileSync("biome.json", "utf8"));
+    expect(biome.files.ignore).toContain(".loop-studio");
+    expect(fs.readFileSync(".gitignore", "utf8")).toContain(".loop-studio/");
   });
 
   it("allows local .env when gitignored but blocks unignored .env files", () => {

@@ -1,5 +1,5 @@
 name: Work Item
-description: Single buildable vertical slice with owned paths, AC IDs, and Task checklist
+description: Single buildable vertical slice filed post-plan local gate approval (fast-tier builds may file directly or use the PR); serves as the canonical telemetry ticket for build milestones
 title: "[WI] "
 labels: ["type:work-item"]
 body:
