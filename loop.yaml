@@ -136,7 +136,7 @@ triage_cascade:
   fallback_on_missing_key_or_error: system2
   trace_dir: .loop-studio/triage-traces # gitignored local JSONL traces for loop-improve
   thresholds: # Non-blocking warning thresholds logged in traces/receipts (except dedupe_min_prob & max_state_chars)
-    evidence_min_prob: 0.7
+    evidence_min_prob: 0.5
     critical_max_prob: 0.3
     choice_min_prob: 0.7
     drop_min_prob: 0.8

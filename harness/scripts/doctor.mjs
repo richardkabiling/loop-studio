@@ -42,6 +42,109 @@ export function formatTelemetryDoctorCheck(root = REPO_ROOT) {
   };
 }
 
+function defaultGitRunner(args, root) {
+  return spawnSync("git", args, { cwd: root, encoding: "utf8" });
+}
+
+/**
+ * @param {string} [root]
+ * @param {{ gitRunner?: (args: string[], root: string) => { status: number | null; stdout?: string; stderr?: string } }} [deps]
+ */
+export function formatWorktreeDoctorCheck(root = REPO_ROOT, { gitRunner = defaultGitRunner } = {}) {
+  const resolvedRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+  let stateBase = resolvedRoot;
+
+  const commonProbe = gitRunner(["rev-parse", "--git-common-dir"], resolvedRoot);
+  if (commonProbe?.status === 0 && String(commonProbe.stdout || "").trim()) {
+    const rawCommon = String(commonProbe.stdout).trim();
+    const absCommon = path.isAbsolute(rawCommon)
+      ? rawCommon
+      : path.resolve(resolvedRoot, rawCommon);
+    const realCommon = fs.existsSync(absCommon) ? fs.realpathSync(absCommon) : absCommon;
+    stateBase = path.basename(realCommon) === ".git" ? path.dirname(realCommon) : realCommon;
+  }
+
+  const worktreesDir = path.join(stateBase, ".loop-studio", "worktrees");
+  if (!fs.existsSync(worktreesDir)) {
+    return {
+      name: "Worktree hygiene (.loop-studio/worktrees)",
+      ok: true,
+      detail: "0 stale worktree dir(s)",
+      fix: "Unlink any symlinked node_modules (`unlink <dir>/node_modules`), remove stale dirs (`rmdir`), and run `git worktree prune`.",
+    };
+  }
+
+  const registered = new Set();
+  const listRes = gitRunner(["worktree", "list", "--porcelain"], resolvedRoot);
+  if (listRes?.status === 0) {
+    for (const line of String(listRes.stdout || "").split(/\r?\n/)) {
+      if (!line.startsWith("worktree ")) continue;
+      const wtPath = line.slice("worktree ".length).trim();
+      if (!wtPath) continue;
+      const absWt = path.isAbsolute(wtPath) ? wtPath : path.resolve(resolvedRoot, wtPath);
+      registered.add(fs.existsSync(absWt) ? fs.realpathSync(absWt) : path.normalize(absWt));
+    }
+  }
+
+  const stale = [];
+  for (const entry of fs.readdirSync(worktreesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const full = path.join(worktreesDir, entry.name);
+    const real = fs.existsSync(full) ? fs.realpathSync(full) : path.normalize(full);
+    if (!registered.has(real)) {
+      stale.push(entry.name);
+    }
+  }
+
+  return {
+    name: "Worktree hygiene (.loop-studio/worktrees)",
+    ok: stale.length === 0,
+    detail:
+      stale.length === 0
+        ? "0 stale worktree dir(s)"
+        : `${stale.length} stale dir(s): ${stale.join(", ")}`,
+    fix: "Unlink any symlinked node_modules (`unlink <dir>/node_modules`), remove stale dirs (`rmdir`), and run `git worktree prune`.",
+  };
+}
+
+/**
+ * @param {string} [root]
+ * @param {{ gitRunner?: (args: string[], root: string) => { status: number | null; stdout?: string; stderr?: string } }} [deps]
+ */
+export function formatMainSyncDoctorCheck(root = REPO_ROOT, { gitRunner = defaultGitRunner } = {}) {
+  const hasMain = gitRunner(["rev-parse", "--verify", "refs/heads/main"], root);
+  const hasOriginMain = gitRunner(["rev-parse", "--verify", "refs/remotes/origin/main"], root);
+  if (hasMain?.status !== 0 || hasOriginMain?.status !== 0) {
+    return {
+      name: "Local main vs origin/main",
+      ok: true,
+      detail: "origin/main not tracked",
+      fix: "",
+    };
+  }
+
+  const countRes = gitRunner(["rev-list", "--count", "origin/main..main"], root);
+  if (countRes?.status !== 0) {
+    return {
+      name: "Local main vs origin/main",
+      ok: true,
+      detail: "origin/main not tracked",
+      fix: "",
+    };
+  }
+
+  const ahead = Number.parseInt(String(countRes.stdout || "0").trim(), 10) || 0;
+  return {
+    name: "Local main vs origin/main",
+    ok: ahead === 0,
+    detail:
+      ahead === 0
+        ? "in sync (0 unpushed commit(s))"
+        : `${ahead} unpushed local commit(s) ahead of origin/main`,
+    fix: "Push main (or sync) before branching new worktrees so unrelated local spec commits do not ride along into feature/epic PRs.",
+  };
+}
+
 function run(cmd, args) {
   return spawnSync(cmd, args, { cwd: REPO_ROOT, encoding: "utf8" });
 }
@@ -141,6 +244,8 @@ if (isMain) {
   // 9. Telemetry publish queue & tracked pending PRs (informational, non-blocking)
   checks.push(formatTelemetryDoctorCheck(REPO_ROOT));
   checks.push(formatPrListenerDoctorCheck(REPO_ROOT));
+  checks.push(formatWorktreeDoctorCheck(REPO_ROOT));
+  checks.push(formatMainSyncDoctorCheck(REPO_ROOT));
 
   let failed = 0;
   for (const c of checks) {
