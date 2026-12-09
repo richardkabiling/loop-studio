@@ -95,4 +95,69 @@ describe("harness-runtime deterministic guards across 4 tools", () => {
     expect(agyStop.exitCode).toBe(0);
     expect(agyStop.stdout).toBe("{}");
   });
+
+  it("blocks gh pr merge, gh pr review --approve/-a, and resolveReviewThread across all 4 adapters", () => {
+    const blockedCommands = [
+      { cmd: "gh pr merge 21 --squash", expectText: "gh pr merge" },
+      { cmd: "gh pr review 21 --approve", expectText: "gh pr review --approve" },
+      { cmd: "gh pr review 21 -a -b 'lgtm'", expectText: "gh pr review --approve" },
+      {
+        cmd: "gh api graphql -f query='mutation { resolveReviewThread(input: { threadId: \"T1\" }) { thread { isResolved } } }'",
+        expectText: "resolveReviewThread",
+      },
+    ];
+
+    for (const { cmd, expectText } of blockedCommands) {
+      const agy = runHookAdapter("agy", {
+        hookEventName: "PreToolUse",
+        toolCall: { name: "run_command", args: { CommandLine: cmd } },
+      });
+      expect(agy.exitCode).toBe(0);
+      const agyParsed = JSON.parse(agy.stdout);
+      expect(agyParsed.decision).toBe("deny");
+      expect(agyParsed.reason).toContain(expectText);
+
+      const claude = runHookAdapter("claude", {
+        tool_name: "Bash",
+        tool_input: { command: cmd },
+      });
+      expect(claude.exitCode).toBe(2);
+      expect(claude.stderr).toContain(expectText);
+
+      const cursor = runHookAdapter("cursor", { command: cmd });
+      expect(cursor.exitCode).toBe(2);
+      expect(JSON.parse(cursor.stdout).permission).toBe("deny");
+
+      const codex = runHookAdapter("codex", {
+        tool_name: "Bash",
+        tool_input: { command: cmd },
+      });
+      expect(codex.exitCode).toBe(2);
+    }
+  });
+
+  it("allows legitimate gh read, create, comment, and reply commands including --body mentioning approve/-a", () => {
+    const allowedCommands = [
+      "gh pr view 21 --json state,baseRefName,statusCheckRollup",
+      "gh pr create --title 'feat: guard' --body 'ready'",
+      "gh pr comment 21 --body 'evidence update'",
+      "gh pr review 21 --comment --body 'human must --approve or -a before merge'",
+      "gh api repos/owner/repo/pulls/21/comments -f body='factual reply'",
+    ];
+
+    for (const cmd of allowedCommands) {
+      const agy = runHookAdapter("agy", {
+        hookEventName: "PreToolUse",
+        toolCall: { name: "run_command", args: { CommandLine: cmd } },
+      });
+      expect(agy.exitCode).toBe(0);
+      expect(JSON.parse(agy.stdout).decision).toBe("allow");
+
+      const claude = runHookAdapter("claude", {
+        tool_name: "Bash",
+        tool_input: { command: cmd },
+      });
+      expect(claude.exitCode).toBe(0);
+    }
+  });
 });
