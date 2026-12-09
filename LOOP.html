@@ -12,7 +12,7 @@
       --surface-tint: #efece3;
       --ink: #161b22;
       --ink-muted: #525c6b;
-      --ink-faint: #778090;
+      --ink-faint: #57606f;
       --border: #dcd7cb;
       --border-strong: #c2bba9;
 
@@ -429,11 +429,63 @@
       padding: 16px;
       overflow-x: auto;
     }
+    .diagram-frame:focus-visible {
+      outline: 2px solid var(--info);
+      outline-offset: 2px;
+    }
     .diagram-frame svg {
       display: block;
       width: 100%;
       height: auto;
       min-width: 680px;
+    }
+
+    /* GRAPES Frontier Exploration Strip */
+    .grapes-strip {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+    .grapes-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 1080px) {
+      .grapes-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 620px) {
+      .grapes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .grapes-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--ink-muted);
+    }
+    .grapes-item strong {
+      display: block;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      margin-bottom: 2px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
 
     /* 5x4 Phase Matrix */
@@ -861,8 +913,8 @@
           <h1 id="page-title">Loop Studio SDLC Harness</h1>
           <p class="hero-subtitle">
             Visual architecture map of Loop Studio's local-first developer harness: a uniform
-            <strong>5-phase × 4-step</strong> loop with deterministic-first gates, context-less lens
-            reviews, System-1 Jev triage, and zero-drift four-tool adapter compilation.
+            <strong>5-phase × 4-step</strong> loop (<strong>Frontier Exploration → Authoring → Local Gate → Distributed Gate</strong>)
+            with deterministic-first gates, context-less lens reviews, System-1 Jev triage, bounded post-publish PR listening, and zero-drift four-tool adapter compilation.
           </p>
         </div>
         <div class="legend-row" aria-label="Control enforcement legend">
@@ -895,7 +947,7 @@
         </div>
         <div class="meta-stat">
           <span class="meta-stat-label">Review &amp; Worktree Caps</span>
-          <span class="meta-stat-value">2 Rounds · Max 4 Worktrees</span>
+          <span class="meta-stat-value">1 Def / 4 Max Rounds · Max 7 Worktrees</span>
         </div>
       </div>
 
@@ -935,7 +987,7 @@
           <span class="section-num">Section 01 · End-to-End Flow</span>
           <h2 id="h-sdlc-loop">5 Phases × 4 Uniform Steps</h2>
           <p class="section-desc">
-            Every phase follows the exact same four-step spine: <strong>Grill → Write → Local Gate → Distributed Gate</strong>.
+            Every phase follows the exact same four-step spine: <strong>Frontier Exploration → Authoring → Local Gate → Distributed Gate</strong>.
             Filter by Change Tier below to trace which phases run.
           </p>
         </div>
@@ -950,8 +1002,8 @@
 
       <div class="panel">
         <!-- SVG Loop Diagram -->
-        <div class="diagram-frame" role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, with post-approval Epic filing after Intent local gate approval, post-approval Work Item filing after Plan local gate approval, gate local telemetry publishing, and a shortcut from Routine, Expedited, or Emergency changes directly to Build.">
-          <svg viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
+        <div class="diagram-frame" tabindex="0" role="region" aria-label="Scrollable SDLC loop diagram">
+          <svg role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, each following Frontier Exploration (GRAPES), Authoring, Local Gate, and Distributed Gate, with post-approval Epic filing after Intent, post-approval Work Item filing after Plan, and a fast-track shortcut from Routine, Expedited, or Emergency directly to Build." viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
@@ -1016,6 +1068,22 @@
           Showing <strong>All 5 Phases</strong>. Select a Change Tier above to highlight its required path and overrides.
         </div>
 
+        <!-- GRAPES Frontier Exploration Legend Strip -->
+        <div class="grapes-strip" aria-label="GRAPES Frontier Exploration activities and orthogonal readiness">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <strong style="font-size:13px;">Frontier Exploration (<code>GRAPES</code>) · Orthogonal <code>(disposition, readiness)</code> Model</strong>
+            <span class="badge badge-advisory">Clear items → Authoring · Unsettled items → needed GRAPES only</span>
+          </div>
+          <div class="grapes-grid">
+            <div class="grapes-item"><strong>G · Grill</strong>Human decision-tree alignment on scope, tradeoffs &amp; EARS ACs.</div>
+            <div class="grapes-item"><strong>R · Research</strong>Primary-source verification of external APIs, specs &amp; docs.</div>
+            <div class="grapes-item"><strong>A · Assess</strong>Compare grounded options &amp; tradeoffs before human alignment.</div>
+            <div class="grapes-item"><strong>P · Prototype</strong>Strictly ephemeral scratch validation—never enters non-build deliverables or <code>spec/*</code> PRs.</div>
+            <div class="grapes-item"><strong>E · Explore</strong>Targeted codebase mapping of symbols, seams &amp; failure paths.</div>
+            <div class="grapes-item"><strong>S · Scout</strong>Baseline repo, artifact &amp; context-pack truth before asking questions.</div>
+          </div>
+        </div>
+
         <!-- 5 Phase Detail Cards -->
         <div class="phase-grid">
           <article class="phase-card" data-phase="intent" style="--phase-color: var(--intent);">
@@ -1028,14 +1096,14 @@
               <span><strong>Output:</strong> <code>docs/sdlc/&lt;epic&gt;/intent.md</code></span>
             </div>
             <ul class="step-list">
-              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-req">required</span></li>
-              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">2. Authoring</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
-              <strong>Lenses (max 3):</strong> problem-value, scenarios-outcomes, policy-invariants, scope-assumptions<br />
+              <strong>Lenses (max 5):</strong> problem-value, scenarios-outcomes, policy-invariants, scope-assumptions<br />
               <strong>Post-approval:</strong> file Epic Issue (<code>telemetry:file-issue</code>) + publish <code>gate: local</code> telemetry
             </div>
           </article>
@@ -1050,8 +1118,8 @@
               <span><strong>Output:</strong> <code>design/&lt;target&gt;.md</code></span>
             </div>
             <ul class="step-list">
-              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-req">required</span></li>
-              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">2. Authoring</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
             </ul>
@@ -1071,8 +1139,8 @@
               <span><strong>Output:</strong> <code>plan.md</code> + <code>work-items.json</code></span>
             </div>
             <ul class="step-list">
-              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-opt">optional</span></li>
-              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-opt">optional</span></li>
+              <li class="step-row"><span class="step-name">2. Authoring</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">optional PR</span></li>
             </ul>
@@ -1093,15 +1161,15 @@
               <span><strong>Output:</strong> PR on <code>wi/&lt;num&gt;-&lt;slug&gt;</code></span>
             </div>
             <ul class="step-list">
-              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-empty">empty*</span></li>
-              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-empty">empty*</span></li>
+              <li class="step-row"><span class="step-name">2. Authoring</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-req">required PR+CI</span></li>
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>check:tier0</code>, <code>test:tier1</code><br />
-              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional inline confirm on non-standard tiers</em><br />
-              <strong>Telemetry &amp; PR:</strong> <code>gate: local</code> to WI Issue (PR fallback if ticketless), managed PR evidence, <code>gate: distributed</code> on merge
+              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional brief confirm on fast tiers</em><br />
+              <strong>Telemetry &amp; PR:</strong> <code>gate: local</code> to WI Issue (PR fallback if ticketless), managed PR evidence, bounded <code>pr-listen.mjs</code>, <code>gate: distributed</code> on <code>main</code> merge
             </div>
           </article>
 
@@ -1115,8 +1183,8 @@
               <span><strong>Output:</strong> <code>improve/&lt;id&gt;-&lt;slug&gt;.md</code></span>
             </div>
             <ul class="step-list">
-              <li class="step-row"><span class="step-name">1. Grill</span><span class="badge badge-opt">optional</span></li>
-              <li class="step-row"><span class="step-name">2. Write</span><span class="badge badge-req">required</span></li>
+              <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-opt">optional</span></li>
+              <li class="step-row"><span class="step-name">2. Authoring</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">3. Local Gate</span><span class="badge badge-req">required</span></li>
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-opt">req if code/harness</span></li>
             </ul>
@@ -1160,7 +1228,7 @@
               <div class="tier-kv">
                 <span><strong>Phases:</strong> <code>build</code></span>
                 <span><strong>CI:</strong> <code>tier0, tier1</code></span>
-                <span><strong>Grill:</strong> optional</span>
+                <span><strong>Frontier Expl.:</strong> optional</span>
               </div>
             </article>
 
@@ -1256,16 +1324,16 @@
       <div class="section-head">
         <div>
           <span class="section-num">Section 03 · Quality &amp; Review Architecture</span>
-          <h2 id="h-local-gate">Local Gate, Context-Less Lenses &amp; Primary System-1 Jev Triage</h2>
+          <h2 id="h-local-gate">Symmetric Gate-to-Frontier Pipeline, Context-Less Lenses &amp; Primary Jev Triage</h2>
           <p class="section-desc">
-            Deterministic checks run first. Only after they pass do fresh, context-less read-only reviewers (anchored via file references, capped at 8 turns / 3 exploration turns) inspect the artifact, feeding findings through primary System-1 (Jev) argmax triage and deterministic <code>triage.yaml</code> routing. System-2 (Triage Judge) runs strictly as a hard fallback.
+            Local Gate and Distributed Gate operate in separate passes (a failed Local Gate never publishes) using the same two-lane discipline: deterministic checks (Local Tier 0/1; Distributed CI) enter <code>frontier_plan</code> directly, while semantic critiques (local lenses always; PR reviews case-by-case) flow through System-1 Jev dedupe/argmax triage and <code>lens-assemble.mjs route</code> (external PR comments never drop). System-2 Triage Judge runs strictly as a hard fallback.
           </p>
         </div>
       </div>
 
       <div class="panel">
-        <div class="diagram-frame" role="img" aria-label="Six-stage local gate pipeline: Deterministic Tier 0 and Tier 1 checks, Lens Assemble with anchors and parallel read-only lens reviewers, System-1 Jev dedupe and primary argmax triage, System-2 triage judge hard fallback only, deterministic triage.yaml routing, and explicit human approval followed by post-approval Loop Receipt and JSON v1 telemetry publishing or offline queueing.">
-          <svg viewBox="0 0 1140 165" xmlns="http://www.w3.org/2000/svg">
+        <div class="diagram-frame" tabindex="0" role="region" aria-label="Scrollable gate-to-frontier pipeline diagram">
+          <svg role="img" aria-label="Symmetric six-stage Gate-to-Frontier pipeline: Deterministic Tier 0/1 or Distributed CI checks (direct frontier lane), Parallel Read-Only Lens Reviewers or PR Review Findings (8 turns / 3 exploration turns), System-1 Jev dedupe and primary argmax triage, System-2 Triage Judge hard fallback only, deterministic triage.yaml routing with frontier_plan projection and external PR comment non-drop promotion, and explicit human approval followed by Loop Receipt and JSON v1 telemetry publishing or bounded PR listening." viewBox="0 0 1140 165" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
@@ -1306,10 +1374,10 @@
             <line x1="784" y1="71" x2="811" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
 
             <rect x="815" y="24" width="152" height="94" rx="8" fill="#e6f6ef" stroke="#065f46" stroke-width="1.8" />
-            <text x="827" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#065f46">5. ROUTE RULES</text>
+            <text x="827" y="45" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#065f46">5. FRONTIER PLAN</text>
             <text x="827" y="65" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="800" fill="#161b22">triage.yaml</text>
-            <text x="827" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">4 axes → 5</text>
-            <text x="827" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">dispositions</text>
+            <text x="827" y="84" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">4 axes → frontier</text>
+            <text x="827" y="100" font-family="ui-monospace, monospace" font-size="10" fill="#525c6b">PR drop→escalate</text>
 
             <line x1="967" y1="71" x2="994" y2="71" stroke="#525c6b" stroke-width="1.8" marker-end="url(#arr2)" />
 
@@ -1321,8 +1389,8 @@
 
             <!-- Round cap annotation -->
             <path d="M 891 118 L 891 146 L 291 146 L 291 122" fill="none" stroke="#be185d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr2)" />
-            <rect x="346" y="135" width="490" height="20" rx="10" fill="#fcebf3" stroke="#f9a8d4" />
-            <text x="591" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">Default 1 round · 2–4 on critical/major · 5+ human gate</text>
+            <rect x="295" y="135" width="592" height="20" rx="10" fill="#fcebf3" stroke="#f9a8d4" />
+            <text x="591" y="149" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">Symmetric Frontier loop-back · Local: 1 def / 2–4 crit-maj / 5+ human · Dist: capped PR cycles</text>
           </svg>
         </div>
 
@@ -1339,26 +1407,26 @@
         </div>
 
         <!-- 5 Deterministic Dispositions -->
-        <div class="disp-grid" aria-label="Triage dispositions">
+        <div class="disp-grid" aria-label="Triage dispositions and orthogonal frontier readiness">
           <div class="disp-card">
-            <span class="disp-key disp-block">fix · BLOCKS</span>
-            <p>Confirmed and clear. Edit the current phase artifact directly before exiting this phase.</p>
+            <span class="disp-key disp-block">fix · CLEAR → AUTHOR</span>
+            <p>Confirmed and unambiguous. Skip exploration and proceed directly to <strong>Authoring</strong> in the current phase.</p>
           </div>
           <div class="disp-card">
-            <span class="disp-key disp-block">verify · BLOCKS</span>
-            <p>Unconfirmed or uncertain. Reproduce locally, check repo truth, or run a short spike before editing.</p>
+            <span class="disp-key disp-block">verify · UNSETTLED → GRAPES</span>
+            <p>Unknown repo truth or empirical risk. Run targeted autonomous <code>Explore</code>, <code>Research</code>, or ephemeral <code>Prototype</code> before authoring.</p>
           </div>
           <div class="disp-card">
-            <span class="disp-key disp-esc">escalate · STOP</span>
-            <p>Stop and ask the human. Re-grill scope/tradeoffs or reopen an upstream phase.</p>
+            <span class="disp-key disp-esc">escalate · UNSETTLED → GRILL</span>
+            <p>Missing stakeholder decision, substantive <code>spec/*</code> edit, or upstream contradiction. Run <code>Scout</code>/<code>Assess</code> + human <code>Grill</code> or reopen upstream.</p>
           </div>
           <div class="disp-card">
-            <span class="disp-key disp-defer">defer · NON-BLOCK</span>
-            <p>Downstream drift or safe later work. Carry forward as a tracked open item or follow-up PR.</p>
+            <span class="disp-key disp-defer">defer · SETTLED</span>
+            <p>Downstream drift or safe later work. Carry forward as a tracked open item or non-blocking follow-up.</p>
           </div>
           <div class="disp-card">
-            <span class="disp-key disp-drop">drop · LOGGED</span>
-            <p>Invalid or out-of-scope finding. Discard and log for <code>loop-improve</code> lens calibration.</p>
+            <span class="disp-key disp-drop">drop · SETTLED (NON-PR)</span>
+            <p>Invalid or nit finding; logged for <code>loop-improve</code>. <strong>Never silently applied to external PR comments</strong> (auto-promoted to <code>escalate</code>).</p>
           </div>
         </div>
       </div>
@@ -1375,7 +1443,7 @@
             <li><span><code>lint:skills</code> — Frontmatter &amp; structure of <code>.agents/skills/</code></span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:artifacts</code> — Frontmatter &amp; target validation on <code>docs/sdlc/</code></span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:kb</code> — Knowledge base schema &amp; freshness checks</span><span class="badge badge-enforced">T0</span></li>
-            <li><span><code>lint:docs-truth</code> — Broken relative links &amp; cited <code>npm run</code> scripts</span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:docs-truth</code> — Broken relative links &amp; cited <code>npm run</code> scripts (including <code>LOOP.html</code>)</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:secrets</code> — Secret patterns &amp; forbidden credential files</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>harness:check</code> — Zero drift across 4-tool adapters + <code>AGENTS.md</code> &lt; 24 KB</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:biome</code> &amp; <code>typecheck</code> — Biome check + <code>tsc --noEmit</code></span><span class="badge badge-enforced">T0</span></li>
@@ -1388,7 +1456,7 @@
             <span class="badge badge-enforced">● Local JSONL Traces</span>
           </div>
           <p class="section-desc" style="margin-top:6px;">
-            Two specialized System-1 guards protect fast-path changes and test integrity, writing local gitignored traces under <code>.loop-studio/guard-traces</code>.
+            Three specialized System-1 guards protect fast-path changes, architectural proportionality, and test integrity, writing local gitignored traces under <code>.loop-studio/guard-traces</code>.
           </p>
           <ul class="check-list">
             <li>
@@ -1400,15 +1468,22 @@
             </li>
             <li>
               <div>
-                <strong>Semantic Test-Weakening Guard</strong> (<code>harness/scripts/jev-test-guard.mjs</code>)<br />
-                <span style="font-size:12px; color:var(--ink-muted);">3-zone <code>guardChoice</code> (<code>safe</code> / <code>spec_aligned</code> / <code>weakened</code>) on <code>*.test.*</code> diffs. Allows <code>&le; 0.35</code>, blocks <code>&ge; 0.88</code>, warns in between; offline fallback: <code>regex_plus_warn</code>.</span>
+                <strong>Proportionality Diff Guard</strong> (<code>harness/scripts/jev-proportionality-guard.mjs</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">TS AST/import/call graph + <code>package.json</code> deps + 3-zone <code>proportionalityChoice</code> for <code>routine</code>/<code>expedited</code> diffs. Allows <code>&le; 0.35</code>, blocks <code>&ge; 0.85</code>; offline fallback: <code>structural_warn</code>.</span>
+              </div>
+              <span class="badge badge-opt">npm run jev:proportionality-guard</span>
+            </li>
+            <li>
+              <div>
+                <strong>Semantic Test-Weakening &amp; Proportionality Guard</strong> (<code>harness/scripts/jev-test-guard.mjs</code>)<br />
+                <span style="font-size:12px; color:var(--ink-muted);">3-zone <code>guardChoice</code> (allow <code>&le; 0.35</code>, block <code>&ge; 0.88</code>) + <code>testProportionalityChoice</code> (block <code>&ge; 0.85</code>) on <code>*.test.*</code> diffs; offline fallback: <code>regex_plus_warn</code>.</span>
               </div>
               <span class="badge badge-opt">npm run jev:test-guard</span>
             </li>
             <li>
               <div>
                 <strong>Execution Retry Caps</strong> (<code>loop.yaml</code>)<br />
-                <span style="font-size:12px; color:var(--ink-muted);">Max <strong>3</strong> fix attempts per check; stop &amp; escalate after <strong>2</strong> identical repeat failures.</span>
+                <span style="font-size:12px; color:var(--ink-muted);">Local: max <strong>3</strong> fix attempts / <strong>2</strong> identical repeats. Distributed: <strong>2</strong> CI retries/check, <strong>2</strong> PR review cycles, <strong>3</strong> total fix pushes, <strong>2</strong> identical repeats.</span>
               </div>
               <span class="badge badge-advisory">loop.yaml caps</span>
             </li>
@@ -1426,7 +1501,7 @@
             <li>
               <div>
                 <strong>Loop Receipt + Collapsed JSON v1</strong> (<code>schema_version: "1.0"</code>)<br />
-                <span style="font-size:12px; color:var(--ink-muted);">Published via <code>npm run telemetry:publish</code> with marker <code>&lt;!-- loop-studio:telemetry v1 milestone:&lt;id&gt; --&gt;</code> (idempotent PATCH on retry; chronological POST on revision or gate change).</span>
+                <span style="font-size:12px; color:var(--ink-muted);">Published via <code>npm run telemetry:publish</code> with marker <code>&lt;!-- loop-studio:telemetry v1 milestone:&lt;id&gt; --&gt;</code> and optional additive <code>distributed_gate</code> summary (idempotent PATCH on retry; chronological POST on revision or gate change).</span>
               </div>
               <span class="badge badge-enforced">ADR-001</span>
             </li>
@@ -1487,8 +1562,8 @@
       <div class="grid-2">
         <div class="panel">
           <strong>3-Level Planning &amp; Hybrid Branching</strong>
-          <div class="diagram-frame" style="margin-top:12px;" role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, optional spec PR branches for non-build phases, and post-approval Epic and Work Item issue hierarchy.">
-            <svg viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
+          <div class="diagram-frame" style="margin-top:12px;" tabindex="0" role="region" aria-label="Scrollable branching topology diagram">
+            <svg role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, optional spec PR branches for non-build phases, and post-approval Epic and Work Item issue hierarchy." viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
               <!-- Main branch line -->
               <line x1="25" y1="45" x2="615" y2="45" stroke="#161b22" stroke-width="3" />
               <circle cx="45" cy="45" r="6" fill="#161b22" />
@@ -1575,20 +1650,21 @@
           </ul>
         </div>
       </div>
-      <!-- Managed PR Review Evidence & Open-PR Reconciliation -->
+      <!-- Bounded Post-Publish PR Listening, Evidence & Reconciliation -->
       <div class="panel" style="margin-top:16px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <strong>Distributed Gate: Managed PR Review Evidence &amp; Open-PR Reconciliation</strong>
-          <span class="badge badge-enforced">● CI stays contents: read</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong>Distributed Gate: Bounded Post-Publish Listening, Standing Push Authority &amp; Reconciliation</strong>
+          <span class="badge badge-enforced">● CI stays contents: read · Human-controlled merge/approve/resolve</span>
         </div>
         <div class="grid-2" style="margin-top:10px;">
           <div>
-            <strong>Managed PR Review Evidence</strong> (<code>npm run telemetry:evidence</code>)<br />
-            <span style="font-size:12px; color:var(--ink-muted);">Upserts one update-in-place PR comment (<code>&lt;!-- loop-studio:pr-evidence v1 --&gt;</code>) covering AC-to-verification proof, check/guard outcomes, resolved lens findings + deferred items, and runtime/visual proof—strictly free of telemetry markers so PR evidence never double-counts canonical Issue-first telemetry.</span>
+            <strong>Bounded PR Listener</strong> (<code>node harness/scripts/pr-listen.mjs listen --pr &lt;N&gt;</code>)<br />
+            <span style="font-size:12px; color:var(--ink-muted);">Polls PR checks, reviews, inline threads &amp; merge/close via <code>gh</code> CLI (<code>max_wait: 900s</code>, <code>poll: 30s</code>, <code>grace: 45s</code>), persisted under git-common-dir <code>.loop-studio/pr-listener/pr-&lt;N&gt;.json</code>. Exits immediately on <code>merged</code>, <code>closed</code>, or external PR comments; batches sibling in-flight CI checks; announces <code>ready_to_merge</code> once per SHA while continuing wait. Clear in-phase fixes use bounded standing push authority <strong>only</strong> after mandatory automated Local Gate (caps: <code>2</code> CI/check, <code>2</code> review cycles, <code>3</code> total pushes, <code>2</code> repeats) + <code>npm run telemetry:evidence</code> + optional hygiene-gated <code>pr-listen.mjs reply</code> (never resolves threads).</span>
           </div>
           <div>
-            <strong>Open-PR Reconciliation</strong> (<code>.loop-studio/pending-prs/</code> → <code>npm run telemetry:flush</code>)<br />
-            <span style="font-size:12px; color:var(--ink-muted);">Tracks opened PRs across CLI and GitHub web-UI merges/closes via read-only <code>gh pr view</code>: <code>MERGED</code> emits <code>gate: "distributed"</code> telemetry to the canonical Issue/PR; unmerged <code>CLOSED</code> discards the tracker and unsent distributed records while preserving <code>gate: "local"</code>; <code>OPEN</code> stays tracked.</span>
+            <strong>Branch-Target Reconciliation &amp; Operator Recovery</strong> (<code>ticket-telemetry.mjs</code>)<br />
+            <span style="font-size:12px; color:var(--ink-muted);"><code>MERGED</code> → <code>main</code> emits <code>gate: "distributed"</code> on the canonical ticket; <code>MERGED</code> → <code>epic/*</code> updates <code>&lt;!-- loop-studio:pr-evidence v1 --&gt;</code> without closing tickets; unmerged <code>CLOSED</code> cleans up distributed tracking while preserving <code>gate: "local"</code>.<br />
+            <strong>Recovery mapping:</strong> <code>timeout</code> / <code>offline/rate-limited</code> → re-run <code>pr-listen.mjs listen --pr &lt;N&gt;</code>; mixed-batch <code>paused</code> / <code>escalate</code> → resolve human <code>Grill</code> items in phase skill; cap-exhausted or <code>policy.mjs</code>-denied <code>hard-stopped</code> → human review &amp; explicit decision.</span>
           </div>
         </div>
       </div>
@@ -1607,8 +1683,8 @@
       </div>
 
       <div class="panel" style="margin-bottom:16px;">
-        <div class="diagram-frame" role="img" aria-label="Canonical-source compilation diagram: loop.yaml, AGENTS.md, .agents/skills, harness/agents, harness/guards, and lenses compile through npm run harness:sync into Antigravity, Claude Code, Cursor, and Codex adapter directories.">
-          <svg viewBox="0 0 1120 155" xmlns="http://www.w3.org/2000/svg">
+        <div class="diagram-frame" tabindex="0" role="region" aria-label="Scrollable canonical-source sync diagram">
+          <svg role="img" aria-label="Canonical-source compilation diagram: loop.yaml, AGENTS.md, .agents/skills, harness/agents, harness/guards, and lenses compile through npm run harness:sync into Antigravity, Claude Code, Cursor, and Codex adapter directories." viewBox="0 0 1120 155" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arr3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
@@ -1667,7 +1743,7 @@
               </thead>
               <tbody>
                 <tr>
-                  <td><strong><code>reasoning</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Grill, design, plan, improve</span></td>
+                  <td><strong><code>reasoning</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Frontier Exploration (GRAPES), design, plan, improve</span></td>
                   <td><code>gemini-4-neon-high</code></td>
                   <td><code>opus</code> (high)</td>
                   <td><code>inherit</code></td>
@@ -1731,6 +1807,7 @@
           <ul class="check-list">
             <li><span>Blocks <code>git push --force/-f</code>, <code>reset --hard</code>, <code>clean -f</code>, <code>branch -D main</code>, <code>rm -rf /|~</code></span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Blocks direct push to <code>main</code> during <code>build</code> phase (<code>LOOP_PHASE=build</code>)</span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>Blocks human-authority PR mutations: <code>gh pr merge</code>, <code>gh pr review --approve/-a</code>, and GraphQL <code>resolveReviewThread</code></span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Blocks reading/staging <code>.env*</code> (except <code>.env.example</code>) &amp; private keys (<code>.pem</code>/<code>.key</code>/<code>id_*</code>)</span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Antigravity hook adapter returns <strong>exit 0 + JSON deny</strong> so <code>agy</code> fails closed</span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>No weakening test assertions without an explicit spec change (guarded by <code>jev-test-guard</code>)</span><span class="badge badge-enforced">Guarded</span></li>
@@ -1932,102 +2009,124 @@
         </div>
       </div>
 
+      <div id="copy-status" class="sr-only" aria-live="polite"></div>
       <div class="cmd-grid">
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run harness:doctor</code>
-            <button type="button" class="copy-btn" data-copy="npm run harness:doctor">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run harness:doctor" aria-label="Copy command: npm run harness:doctor">Copy</button>
           </div>
-          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics, telemetry queue/pending PRs).</span>
+          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics, telemetry queue, pending PRs &amp; active PR listeners).</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run harness:sync</code>
-            <button type="button" class="copy-btn" data-copy="npm run harness:sync">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run harness:sync" aria-label="Copy command: npm run harness:sync">Copy</button>
           </div>
           <span class="cmd-desc">Compile canonical definitions to agy, Claude Code, Cursor, and Codex.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run harness:check</code>
-            <button type="button" class="copy-btn" data-copy="npm run harness:check">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run harness:check" aria-label="Copy command: npm run harness:check">Copy</button>
           </div>
           <span class="cmd-desc">Verify zero drift across 4-tool adapters and AGENTS.md &lt; 24 KB.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run check:tier0</code>
-            <button type="button" class="copy-btn" data-copy="npm run check:tier0">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run check:tier0" aria-label="Copy command: npm run check:tier0">Copy</button>
           </div>
           <span class="cmd-desc">Run all 9 Tier 0 static, rubric, skill, doc, secret, Biome, and tsc checks.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run test:tier1</code>
-            <button type="button" class="copy-btn" data-copy="npm run test:tier1">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run test:tier1" aria-label="Copy command: npm run test:tier1">Copy</button>
           </div>
           <span class="cmd-desc">Run Tier 1 Vitest unit &amp; contract suite.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run lens:assemble -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run lens:assemble -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run lens:assemble -- --help" aria-label="Copy command: npm run lens:assemble -- --help">Copy</button>
           </div>
-          <span class="cmd-desc">Assemble context-less reviewer/judge prompts and evaluate triage.yaml.</span>
+          <span class="cmd-desc">Assemble context-less reviewer/judge prompts and project triage.yaml into frontier_plan.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run lens:jev -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run lens:jev -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run lens:jev -- --help" aria-label="Copy command: npm run lens:jev -- --help">Copy</button>
           </div>
-          <span class="cmd-desc">Primary Jev System-1 dedupe (--dedupe) &amp; triage cascade (cascade default).</span>
+          <span class="cmd-desc">Primary Jev System-1 dedupe (--dedupe) &amp; direct-argmax triage (primary default; System-2 hard fallback only).</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run jev:tier-check -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run jev:tier-check -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run jev:tier-check -- --help" aria-label="Copy command: npm run jev:tier-check -- --help">Copy</button>
           </div>
           <span class="cmd-desc">Path-floor + System-1 change-tier guard for routine/expedited PRs.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
-            <code class="cmd-code">npm run jev:test-guard -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run jev:test-guard -- --help">Copy</button>
+            <code class="cmd-code">npm run jev:proportionality-guard -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run jev:proportionality-guard -- --help" aria-label="Copy command: npm run jev:proportionality-guard -- --help">Copy</button>
           </div>
-          <span class="cmd-desc">System-1 semantic test-weakening guard with offline regex fallback.</span>
+          <span class="cmd-desc">System-1 proportionality diff guard (TS AST/graph + deps + 3-zone gate) for routine/expedited diffs.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run jev:test-guard -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run jev:test-guard -- --help" aria-label="Copy command: npm run jev:test-guard -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">System-1 semantic test-weakening &amp; test-proportionality guard with offline fallback.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">node harness/scripts/pr-listen.mjs --help</code>
+            <button type="button" class="copy-btn" data-copy="node harness/scripts/pr-listen.mjs --help" aria-label="Copy command: node harness/scripts/pr-listen.mjs --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Bounded post-publish PR listener (listen, mark-addressed, hygiene-gated reply) under .loop-studio/pr-listener/.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">node harness/scripts/pr-listen.mjs listen --pr &lt;N&gt;</code>
+            <button type="button" class="copy-btn" data-copy="node harness/scripts/pr-listen.mjs listen --pr <N>" aria-label="Copy command: node harness/scripts/pr-listen.mjs listen --pr <N>">Copy</button>
+          </div>
+          <span class="cmd-desc">Resume bounded PR listening in a fresh session (restores persisted phase, target, addressed items &amp; cycle counts).</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run telemetry:file-issue -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run telemetry:file-issue -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:file-issue -- --help" aria-label="Copy command: npm run telemetry:file-issue -- --help">Copy</button>
           </div>
           <span class="cmd-desc">Post-approval Epic/Work Item issue filing with #TBD patching and offline queue fallback.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run telemetry:publish -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run telemetry:publish -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:publish -- --help" aria-label="Copy command: npm run telemetry:publish -- --help">Copy</button>
           </div>
           <span class="cmd-desc">Publish Loop Receipt + JSON v1 milestone telemetry using Issue-first canonical routing.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run telemetry:evidence -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run telemetry:evidence -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:evidence -- --help" aria-label="Copy command: npm run telemetry:evidence -- --help">Copy</button>
           </div>
-          <span class="cmd-desc">Upsert managed PR review evidence comment and register PR for distributed-gate reconciliation.</span>
+          <span class="cmd-desc">Upsert managed PR review evidence comment (including Distributed Gate summary) and register PR reconciliation.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run telemetry:flush</code>
-            <button type="button" class="copy-btn" data-copy="npm run telemetry:flush">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:flush" aria-label="Copy command: npm run telemetry:flush">Copy</button>
           </div>
-          <span class="cmd-desc">Flush shared .loop-studio/publish-queue/ and reconcile tracked .loop-studio/pending-prs/.</span>
+          <span class="cmd-desc">Flush shared .loop-studio/publish-queue/ and reconcile tracked .loop-studio/pending-prs/ by baseRefName.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
             <code class="cmd-code">npm run context:pack -- --help</code>
-            <button type="button" class="copy-btn" data-copy="npm run context:pack -- --help">Copy</button>
+            <button type="button" class="copy-btn" data-copy="npm run context:pack -- --help" aria-label="Copy command: npm run context:pack -- --help">Copy</button>
           </div>
           <span class="cmd-desc">Build minimal token-budgeted context pack for a phase or Work Item.</span>
         </div>
@@ -2046,9 +2145,9 @@
       const tierDescriptions = {
         all: "Showing <strong>All 5 Phases</strong>. Select a Change Tier above to highlight its required path and overrides.",
         standard: "<strong>Standard</strong> (higher risk, can wait): Runs full <code>intent → design → plan → build</code> + CI <code>tier0, tier1, tier2</code>. Mandatory for all 5 protected path floors.",
-        routine: "<strong>Routine</strong> (lower risk, can wait): Jumps directly to <code>build</code> (with optional inline grill) + mandatory PR &amp; CI <code>tier0, tier1</code>.",
-        expedited: "<strong>Expedited</strong> (lower risk, urgent): Jumps directly to <code>build</code> with label <code>tier:expedited</code> + mandatory PR &amp; CI <code>tier0, tier1</code>.",
-        emergency: "<strong>Emergency</strong> (higher risk, urgent): Minimal <code>build</code> PR + CI <code>tier0, tier1</code> with label <code>tier:emergency</code>."
+        routine: "<strong>Routine</strong> (lower risk, can wait): Jumps directly to <code>build</code> (with optional brief Frontier Exploration confirm) + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        expedited: "<strong>Expedited</strong> (lower risk, urgent): Jumps directly to <code>build</code> (with optional brief Frontier Exploration confirm) with label <code>tier:expedited</code> + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        emergency: "<strong>Emergency</strong> (higher risk, urgent): Minimal <code>build</code> PR (with optional brief Frontier Exploration confirm) + CI <code>tier0, tier1</code> with label <code>tier:emergency</code>."
       };
       const tierPhases = {
         all: ["intent", "design", "plan", "build", "improve"],
@@ -2098,19 +2197,50 @@
         });
       });
 
-      // 3. Click-to-copy commands (graceful fallback)
+      // 3. Click-to-copy commands with aria-live status & file:// selection fallback
       const copyBtns = document.querySelectorAll("[data-copy]");
+      const copyStatus = document.getElementById("copy-status");
+      function announceCopy(msg) {
+        if (!copyStatus) return;
+        copyStatus.textContent = "";
+        setTimeout(function () {
+          copyStatus.textContent = msg;
+        }, 10);
+      }
+      function selectCommandFallback(btn, text) {
+        const codeEl = btn.closest(".cmd-card") && btn.closest(".cmd-card").querySelector(".cmd-code");
+        if (codeEl && window.getSelection && document.createRange) {
+          const range = document.createRange();
+          range.selectNodeContents(codeEl);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+        const prev = btn.textContent;
+        btn.textContent = "Selected";
+        announceCopy("Selected command for manual copy: " + text);
+        setTimeout(function () {
+          btn.textContent = prev;
+        }, 1600);
+      }
       copyBtns.forEach(function (btn) {
         btn.addEventListener("click", function () {
           const text = btn.getAttribute("data-copy");
-          if (!navigator.clipboard || !text) return;
+          if (!text) return;
+          if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+            selectCommandFallback(btn, text);
+            return;
+          }
           navigator.clipboard.writeText(text).then(function () {
             const prev = btn.textContent;
             btn.textContent = "Copied";
+            announceCopy("Copied command: " + text);
             setTimeout(function () {
               btn.textContent = prev;
             }, 1200);
-          }).catch(function () {});
+          }).catch(function () {
+            selectCommandFallback(btn, text);
+          });
         });
       });
     })();
