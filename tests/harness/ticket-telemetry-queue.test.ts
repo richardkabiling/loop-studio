@@ -12,6 +12,8 @@ import {
   issueKeyMarkerFor,
   publishEvidence,
   publishTelemetry,
+  reconcileClosedPr,
+  reconcileMergedPr,
   resolveSharedStateDirs,
 } from "../../harness/scripts/ticket-telemetry.mjs";
 
@@ -62,6 +64,7 @@ interface MockState {
     number,
     {
       state: string;
+      baseRefName?: string;
       mergedAt?: string;
       mergeCommit?: { oid: string };
       headRefOid?: string;
@@ -542,5 +545,254 @@ describe("worktree-safe queue, file-issue, flush, PR reconciliation & doctor sta
     expect(deliveredNow.status).toBe("published");
     expect(mock2.state.comments.get(51)?.length).toBe(1);
     expect(getTelemetryQueueStatus(repo2).pendingCount).toBe(0);
+  });
+
+  it("reconciles MERGED PRs by baseRefName/pr_scope (main vs epic/*) and cleans up unmerged CLOSED PRs while preserving local telemetry", () => {
+    const repo = makeTempGitRepo();
+    const stateDirs = resolveSharedStateDirs(repo);
+    const mock = createGhMock();
+
+    // 1. PR #80 targeting epic/003-demo -> MERGED must NOT emit distributed milestone on Issue #4
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 80,
+        canonicalIssue: 4,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    // 2. PR #81 with Epic 002 pr_scope: "wi-to-epic" -> MERGED must NOT emit distributed milestone on Issue #5
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 81,
+        canonicalIssue: 5,
+        phase: "build",
+        tier: "standard",
+        prScope: "wi-to-epic",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    // 3. PR #82 targeting main -> MERGED emits gate: "distributed" on Issue #6
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 82,
+        canonicalIssue: 6,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+
+    mock.state.prs.set(80, {
+      state: "MERGED",
+      baseRefName: "epic/003-demo",
+      mergedAt: "2026-12-09T15:00:00Z",
+      mergeCommit: { oid: "e80" },
+    });
+    mock.state.prs.set(81, {
+      state: "MERGED",
+      baseRefName: "epic/003-demo",
+      mergedAt: "2026-12-09T15:01:00Z",
+      mergeCommit: { oid: "e81" },
+    });
+    mock.state.prs.set(82, {
+      state: "MERGED",
+      baseRefName: "main",
+      mergedAt: "2026-12-09T15:02:00Z",
+      mergeCommit: { oid: "m82" },
+    });
+
+    const flushed = flushQueue({ root: repo }, { ghRunner: mock.runner });
+    expect(flushed.reconciledMerged.map((r: { prNumber: number }) => r.prNumber)).toEqual([
+      80, 81, 82,
+    ]);
+    expect(mock.state.comments.get(4)).toBeUndefined();
+    expect(mock.state.comments.get(5)).toBeUndefined();
+    expect(mock.state.comments.get(6)?.length).toBe(1);
+    expect(mock.state.comments.get(6)?.[0]?.body).toContain('"gate": "distributed"');
+    expect(getTelemetryQueueStatus(repo).pendingPrCount).toBe(0);
+
+    // 4. Direct reconcileMergedPr entrypoint (for pr-listen.mjs):
+    //    - epic/* updates PR evidence when distributedSummary provided, removes pending-pr, no issue comment
+    //    - main emits gate: "distributed" with distributed_gate summary
+    const distSummary = {
+      findings_collected: 2,
+      dispositions: { fix: 1, verify: 0, escalate: 0, defer: 1, drop: 0 },
+      cycles_used: { ci_retries: 0, review_cycles: 1, total_pushes: 1 },
+      open_items: 0,
+      deferred_items: 1,
+      exit_reason: "merged",
+    };
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 83,
+        canonicalIssue: 7,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    const epicDirect = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 83,
+        prInfo: {
+          state: "MERGED",
+          baseRefName: "epic/003-demo",
+          mergedAt: "2026-12-09T15:05:00Z",
+          mergeCommit: { oid: "e83" },
+        },
+        distributedSummary: distSummary,
+      },
+      { ghRunner: mock.runner },
+    );
+    expect(epicDirect.status).toBe("reconciled");
+    expect(epicDirect.scope).toBe("epic");
+    expect(mock.state.comments.get(7)).toBeUndefined();
+    expect(mock.state.comments.get(83)?.at(-1)?.body).toContain("### Distributed Gate Listening");
+    expect(fs.existsSync(path.join(stateDirs.pendingPrsDir, "pr-83.json"))).toBe(false);
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 84,
+        canonicalIssue: 8,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    const mainDirect = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 84,
+        prInfo: {
+          state: "MERGED",
+          baseRefName: "main",
+          mergedAt: "2026-12-09T15:06:00Z",
+          mergeCommit: { oid: "m84" },
+        },
+        distributedSummary: distSummary,
+      },
+      { ghRunner: mock.runner },
+    );
+    expect(mainDirect.status).toBe("reconciled");
+    expect(mainDirect.scope).toBe("main");
+    expect(mock.state.comments.get(8)?.length).toBe(1);
+    expect(mock.state.comments.get(8)?.[0]?.body).toContain('"distributed_gate"');
+    expect(fs.existsSync(path.join(stateDirs.pendingPrsDir, "pr-84.json"))).toBe(false);
+
+    // 5. Direct reconcileClosedPr cleans up pending-pr & unsent distributed queue items while preserving local telemetry
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 85,
+        canonicalIssue: 9,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    mock.state.offline = true;
+    publishTelemetry(
+      {
+        root: repo,
+        phase: "build",
+        gate: "local",
+        tier: "standard",
+        issueNumber: 9,
+        prNumber: 85,
+        commitSha: "loc85",
+      },
+      { ghRunner: mock.runner },
+    );
+    publishTelemetry(
+      {
+        root: repo,
+        phase: "build",
+        gate: "distributed",
+        tier: "standard",
+        issueNumber: 9,
+        prNumber: 85,
+        commitSha: "dist85",
+      },
+      { ghRunner: mock.runner },
+    );
+    mock.state.offline = false;
+
+    const closedDirect = reconcileClosedPr({ root: repo, prNumber: 85 });
+    expect(closedDirect.status).toBe("reconciled");
+    if (closedDirect.status !== "reconciled" || !("removedPendingPr" in closedDirect)) {
+      throw new Error("Expected reconciled closedDirect result");
+    }
+    expect(closedDirect.removedPendingPr).toBe(true);
+    expect(closedDirect.removedQueueItems).toBe(1);
+    // Local telemetry item remains queued and flushes cleanly onto Issue #9
+    const afterCloseFlush = flushQueue({ root: repo }, { ghRunner: mock.runner });
+    expect(afterCloseFlush.flushed.length).toBe(1);
+    expect(mock.state.comments.get(9)?.[0]?.body).toContain('"gate": "local"');
+
+    // 6. Direct reconciliation preserves pending-pr tracker if epic/* evidence publish fails
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 87,
+        canonicalIssue: 10,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    mock.state.prs.set(87, { state: "MERGED", baseRefName: "epic/003-demo" });
+    mock.state.failIssues?.add(87);
+    expect(() =>
+      reconcileMergedPr(
+        {
+          root: repo,
+          prNumber: 87,
+          prInfo: { state: "MERGED", baseRefName: "epic/003-demo" },
+          distributedSummary: {
+            findings_collected: 1,
+            dispositions: { fix: 1, verify: 0, escalate: 0, defer: 0, drop: 0 },
+            cycles_used: { ci_retries: 0, review_cycles: 1, total_pushes: 1 },
+            open_items: 0,
+            deferred_items: 0,
+            exit_reason: "merged",
+          },
+        },
+        { ghRunner: mock.runner },
+      ),
+    ).toThrow(/Distributed evidence publish returned status/);
+    expect(fs.existsSync(path.join(stateDirs.pendingPrsDir, "pr-87.json"))).toBe(true);
+    mock.state.failIssues?.delete(87);
+
+    // 7. Direct reconciliation entrypoints respect active .flush.lock
+    fs.mkdirSync(stateDirs.queueDir, { recursive: true });
+    fs.writeFileSync(
+      stateDirs.flushLockPath,
+      JSON.stringify({
+        pid: process.pid,
+        token: "active",
+        acquired_at: new Date().toISOString(),
+        ttl_ms: 60000,
+      }),
+    );
+    expect(reconcileMergedPr({ root: repo, prNumber: 86 }, { ghRunner: mock.runner }).status).toBe(
+      "locked",
+    );
+    expect(reconcileClosedPr({ root: repo, prNumber: 86 }).status).toBe("locked");
   });
 });
