@@ -580,6 +580,105 @@ export function assembleJudgePrompt({
   return lines.join("\n");
 }
 
+const DISTRIBUTED_REVIEW_KINDS = new Set(["review_comment", "review_summary"]);
+
+function applyExternalPrNonDropRule(judgment, derivedDisposition) {
+  if (
+    derivedDisposition === "drop" &&
+    judgment.source_gate === "distributed" &&
+    DISTRIBUTED_REVIEW_KINDS.has(judgment.source_kind)
+  ) {
+    return {
+      disposition: "escalate",
+      override_reason: "external_pr_comment_non_drop",
+      overridden: true,
+    };
+  }
+  return {
+    disposition: derivedDisposition,
+    override_reason: judgment.override_reason,
+    overridden: judgment.disposition !== undefined && judgment.disposition !== derivedDisposition,
+  };
+}
+
+/**
+ * Project settled triage judgments orthogonally onto the canonical `frontier_plan`
+ * contract and compute `distributed_batch_verdict` when operating on distributed gate inputs.
+ *
+ * @param {Array<{ id?: string; disposition: string; source_gate?: string; [key: string]: any }>} judgments
+ * @param {{ sourceGate?: string | null; capsExceeded?: boolean; specSubstantive?: boolean }} [opts]
+ */
+export function projectFrontierPlan(
+  judgments,
+  { sourceGate = null, capsExceeded = false, specSubstantive = false } = {},
+) {
+  const authoring_items = [];
+  const autonomous_exploration_items = [];
+  const human_escalation_items = [];
+  const non_blocking_items = [];
+
+  for (const item of judgments || []) {
+    switch (item.disposition) {
+      case "fix":
+        authoring_items.push({
+          ...item,
+          readiness: "clear",
+          lane: "authoring",
+          suggested_grapes: [],
+        });
+        break;
+      case "verify":
+        autonomous_exploration_items.push({
+          ...item,
+          readiness: "unsettled",
+          lane: "autonomous_exploration",
+          suggested_grapes: ["Explore", "Research", "Prototype"],
+        });
+        break;
+      case "escalate":
+        human_escalation_items.push({
+          ...item,
+          readiness: "unsettled",
+          lane: "human_escalation",
+          suggested_grapes: ["Scout", "Assess", "Grill"],
+        });
+        break;
+      default:
+        non_blocking_items.push({
+          ...item,
+          readiness: "settled",
+          lane: "non_blocking",
+          suggested_grapes: [],
+        });
+        break;
+    }
+  }
+
+  const isDistributed =
+    sourceGate === "distributed" || (judgments || []).some((j) => j.source_gate === "distributed");
+
+  let distributed_batch_verdict = null;
+  if (isDistributed) {
+    if (capsExceeded) {
+      distributed_batch_verdict = "hard_stop";
+    } else if (specSubstantive || human_escalation_items.length > 0) {
+      distributed_batch_verdict = "human_pause_mixed";
+    } else if (authoring_items.length > 0 || autonomous_exploration_items.length > 0) {
+      distributed_batch_verdict = "autonomous_fix";
+    } else {
+      distributed_batch_verdict = "drop_defer_only";
+    }
+  }
+
+  return {
+    authoring_items,
+    autonomous_exploration_items,
+    human_escalation_items,
+    non_blocking_items,
+    distributed_batch_verdict,
+  };
+}
+
 /**
  * Deterministically route and merge optional Jev-settled judgments with
  * System-2 `triage-judge` judgments into one verified verdict list.
@@ -588,6 +687,12 @@ export function assembleJudgePrompt({
  *   jevResult?: { settled?: any[]; escalated?: any[]; model?: string | null; fallbackReason?: string | null; avgLatencyMs?: number } | null;
  *   system2Judgments?: Array<{ id: string; axes: Record<string, string>; disposition?: string; reason?: string }>;
  *   triage?: any;
+ *   roundNumber?: number;
+ *   phaseId?: string | null;
+ *   sourceGate?: string | null;
+ *   capsExceeded?: boolean;
+ *   specSubstantive?: boolean;
+ *   root?: string;
  * }} opts
  */
 export function mergeTriageJudgments({
@@ -596,26 +701,33 @@ export function mergeTriageJudgments({
   triage = readYaml("lenses/triage.yaml"),
   roundNumber = 1,
   phaseId = null,
+  sourceGate = null,
+  capsExceeded = false,
+  specSubstantive = false,
   root = REPO_ROOT,
 }) {
   const byId = new Map();
 
   for (const j of jevResult?.settled || []) {
     const derived = evaluateTriageRoute(j.axes || {}, triage);
+    const ruled = applyExternalPrNonDropRule(j, derived);
     byId.set(j.id, {
       ...j,
-      disposition: derived,
-      overridden: j.disposition !== undefined && j.disposition !== derived,
+      disposition: ruled.disposition,
+      overridden: ruled.overridden,
+      ...(ruled.override_reason ? { override_reason: ruled.override_reason } : {}),
       source: j.source || `jev:${jevResult?.model || "unknown"}`,
     });
   }
 
   for (const j of system2Judgments || []) {
     const derived = evaluateTriageRoute(j.axes || {}, triage);
+    const ruled = applyExternalPrNonDropRule(j, derived);
     byId.set(j.id, {
       ...j,
-      disposition: derived,
-      overridden: j.disposition !== undefined && j.disposition !== derived,
+      disposition: ruled.disposition,
+      overridden: ruled.overridden,
+      ...(ruled.override_reason ? { override_reason: ruled.override_reason } : {}),
       source: "system2:triage-judge",
     });
   }
@@ -634,6 +746,11 @@ export function mergeTriageJudgments({
   }
 
   const nextRound = evaluateNextRoundPolicy(judgments, { roundNumber, phaseId, root });
+  const frontier_plan = projectFrontierPlan(judgments, {
+    sourceGate,
+    capsExceeded,
+    specSubstantive,
+  });
 
   return {
     summary: {
@@ -649,6 +766,7 @@ export function mergeTriageJudgments({
       nextRound,
     },
     judgments,
+    frontier_plan,
   };
 }
 
@@ -686,7 +804,7 @@ if (isMain) {
         "Usage:",
         "  node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--anchor <path[#span][::note]>...] [--anchors-file <path>] [--out <dir>] [--round 1] [--diff <path> | --full] [--approve-extended-rounds]",
         "  node harness/scripts/lens-assemble.mjs judge  --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] [--anchor <path[#span][::note]>...] [--anchors-file <path>] --findings <file.json> [--out <file>] [--round 1]",
-        "  node harness/scripts/lens-assemble.mjs route  [--jev <jev-result.json>] [--judgments <sys2-judgments.json>] [--phase <p>] [--round 1]",
+        "  node harness/scripts/lens-assemble.mjs route  [--jev <jev-result.json>] [--judgments <sys2-judgments.json>] [--phase <p>] [--round 1] [--source-gate <local|distributed>] [--caps-exceeded] [--spec-substantive]",
       ].join("\n"),
     );
     process.exit(0);
@@ -764,6 +882,9 @@ if (isMain) {
       system2Judgments: sys2List,
       phaseId: args.phase || null,
       roundNumber: Number(args.round || 1),
+      sourceGate: typeof args["source-gate"] === "string" ? args["source-gate"] : null,
+      capsExceeded: Boolean(args["caps-exceeded"]),
+      specSubstantive: Boolean(args["spec-substantive"]),
     });
     if (merged.summary.missingEscalatedIds.length > 0) {
       console.error(

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +11,9 @@ import {
   evaluateNextRoundPolicy,
   evaluateTriageRoute,
   loadAnchorsFromFile,
+  mergeTriageJudgments,
   parseAnchorSpec,
+  projectFrontierPlan,
   writeReviewPromptsToDir,
 } from "../../harness/scripts/lens-assemble.mjs";
 import { readYaml } from "../../harness/scripts/lib.mjs";
@@ -309,5 +312,211 @@ describe("harness-rubrics & lens-assemble", () => {
     expect(correctnessPrompt?.prompt).not.toContain("- Phase proportionality:");
     expect(correctnessPrompt?.prompt).toContain("Target Proportionality Test");
     expect(correctnessPrompt?.prompt).toContain("Proportionality & restraint");
+  });
+
+  it("projects settled dispositions orthogonally onto frontier_plan and enforces external PR comment non-drop promotion", () => {
+    const localMerged = mergeTriageJudgments({
+      jevResult: {
+        model: "jev-mock",
+        settled: [
+          {
+            id: "F-fix",
+            axes: {
+              validity: "valid",
+              severity: "major",
+              deferrability: "block",
+              resolution: "fix_here",
+            },
+          },
+          {
+            id: "F-verify",
+            axes: {
+              validity: "valid",
+              severity: "minor",
+              deferrability: "block",
+              resolution: "verify_or_spike",
+            },
+          },
+          {
+            id: "F-escalate",
+            axes: {
+              validity: "valid",
+              severity: "minor",
+              deferrability: "block",
+              resolution: "escalate_upstream",
+            },
+          },
+          {
+            id: "F-defer",
+            axes: {
+              validity: "downstream_drift",
+              severity: "minor",
+              deferrability: "block",
+              resolution: "fix_here",
+            },
+          },
+          {
+            id: "F-drop",
+            axes: {
+              validity: "drop",
+              severity: "nit",
+              deferrability: "defer",
+              resolution: "fix_here",
+            },
+          },
+        ],
+      },
+    });
+
+    expect(localMerged.frontier_plan.distributed_batch_verdict).toBeNull();
+    expect(localMerged.frontier_plan.authoring_items).toHaveLength(1);
+    expect(localMerged.frontier_plan.authoring_items[0]).toMatchObject({
+      id: "F-fix",
+      disposition: "fix",
+      readiness: "clear",
+    });
+    expect(localMerged.frontier_plan.autonomous_exploration_items).toHaveLength(1);
+    expect(localMerged.frontier_plan.autonomous_exploration_items[0]).toMatchObject({
+      id: "F-verify",
+      disposition: "verify",
+      readiness: "unsettled",
+      suggested_grapes: ["Explore", "Research", "Prototype"],
+    });
+    expect(localMerged.frontier_plan.human_escalation_items).toHaveLength(1);
+    expect(localMerged.frontier_plan.human_escalation_items[0]).toMatchObject({
+      id: "F-escalate",
+      disposition: "escalate",
+      readiness: "unsettled",
+      suggested_grapes: ["Scout", "Assess", "Grill"],
+    });
+    expect(localMerged.frontier_plan.non_blocking_items).toHaveLength(2);
+    expect(localMerged.frontier_plan.non_blocking_items.map((i: { id?: string }) => i.id)).toEqual([
+      "F-defer",
+      "F-drop",
+    ]);
+    expect(localMerged.frontier_plan.non_blocking_items[0]?.readiness).toBe("settled");
+
+    // External PR review comment/summary routed to drop must promote to escalate
+    const promoted = mergeTriageJudgments({
+      sourceGate: "distributed",
+      jevResult: {
+        model: "jev-mock",
+        settled: [
+          {
+            id: "PR-1",
+            source_gate: "distributed",
+            source_kind: "review_comment",
+            actor_type: "external",
+            external_id: "PRRC_1",
+            updated_at: "2026-12-09T10:00:00Z",
+            thread_id: "PRRT_1",
+            axes: {
+              validity: "drop",
+              severity: "nit",
+              deferrability: "defer",
+              resolution: "fix_here",
+            },
+          },
+          {
+            id: "PR-2",
+            source_gate: "distributed",
+            source_kind: "review_summary",
+            actor_type: "external",
+            axes: {
+              validity: "valid",
+              severity: "nit",
+              deferrability: "block",
+              resolution: "fix_here",
+            },
+          },
+        ],
+      },
+    });
+
+    expect(promoted.judgments.map((j: { disposition: string }) => j.disposition)).toEqual([
+      "escalate",
+      "escalate",
+    ]);
+    expect(promoted.judgments[0]).toMatchObject({
+      override_reason: "external_pr_comment_non_drop",
+      overridden: true,
+      thread_id: "PRRT_1",
+    });
+    expect(promoted.frontier_plan.non_blocking_items).toEqual([]);
+    expect(promoted.frontier_plan.human_escalation_items).toHaveLength(2);
+    expect(promoted.frontier_plan.distributed_batch_verdict).toBe("human_pause_mixed");
+  });
+
+  it("computes deterministic distributed_batch_verdict outcomes and supports route CLI flags", () => {
+    const dropDeferOnly = projectFrontierPlan(
+      [{ id: "C-1", disposition: "defer", source_gate: "distributed", source_kind: "ci" }],
+      { sourceGate: "distributed" },
+    );
+    expect(dropDeferOnly.distributed_batch_verdict).toBe("drop_defer_only");
+
+    const autonomousFix = projectFrontierPlan(
+      [
+        { id: "C-1", disposition: "fix", source_gate: "distributed", source_kind: "ci" },
+        {
+          id: "PR-1",
+          disposition: "verify",
+          source_gate: "distributed",
+          source_kind: "review_comment",
+        },
+      ],
+      { sourceGate: "distributed" },
+    );
+    expect(autonomousFix.distributed_batch_verdict).toBe("autonomous_fix");
+
+    const specPause = projectFrontierPlan(
+      [{ id: "C-1", disposition: "fix", source_gate: "distributed", source_kind: "ci" }],
+      { sourceGate: "distributed", specSubstantive: true },
+    );
+    expect(specPause.distributed_batch_verdict).toBe("human_pause_mixed");
+
+    const hardStop = projectFrontierPlan(
+      [{ id: "C-1", disposition: "fix", source_gate: "distributed", source_kind: "ci" }],
+      { sourceGate: "distributed", capsExceeded: true },
+    );
+    expect(hardStop.distributed_batch_verdict).toBe("hard_stop");
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-route-cli-"));
+    try {
+      const judgmentsPath = path.join(tmp, "judgments.json");
+      fs.writeFileSync(
+        judgmentsPath,
+        JSON.stringify([
+          {
+            id: "PR-9",
+            source_gate: "distributed",
+            source_kind: "review_comment",
+            axes: {
+              validity: "valid",
+              severity: "major",
+              deferrability: "block",
+              resolution: "fix_here",
+            },
+          },
+        ]),
+      );
+      const out = execFileSync(
+        "node",
+        [
+          "harness/scripts/lens-assemble.mjs",
+          "route",
+          "--judgments",
+          judgmentsPath,
+          "--source-gate",
+          "distributed",
+          "--caps-exceeded",
+        ],
+        { encoding: "utf8" },
+      );
+      const parsed = JSON.parse(out);
+      expect(parsed.frontier_plan.authoring_items).toHaveLength(1);
+      expect(parsed.frontier_plan.distributed_batch_verdict).toBe("hard_stop");
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
