@@ -1028,7 +1028,7 @@ export function markAddressed(options, { now = () => Date.now() } = {}) {
     }
     if (item.disposition === "drop" && REVIEW_SOURCE_KINDS.has(item.source_kind)) {
       const err = new Error(
-        `Fail-closed non-drop guard: cannot mark external PR ${item.source_kind} '${item.item_id || item.external_id || item.id}' as 'drop'`,
+        `Fail-closed non-drop guard: cannot mark external PR ${item.source_kind} '${item.item_id || item.id || item.external_id}' as 'drop'`,
       );
       err.exitCode = NON_DROP_GUARD_EXIT_CODE;
       throw err;
@@ -1041,7 +1041,7 @@ export function markAddressed(options, { now = () => Date.now() } = {}) {
     (state) => {
       const ts = new Date(now()).toISOString();
       for (const item of items) {
-        const itemId = String(item.item_id || item.external_id || item.id || "");
+        const itemId = String(item.item_id || item.id || item.external_id || "");
         if (!itemId) {
           throw new Error("Each item must include item_id, external_id, or id");
         }
@@ -1060,6 +1060,7 @@ export function markAddressed(options, { now = () => Date.now() } = {}) {
         };
       }
 
+      const cycleKind = inferCycleKind(items, options.cycleKind || null);
       const pushCommit = options.pushCommit ? String(options.pushCommit).trim() : null;
       let idempotentReplay = false;
       if (pushCommit) {
@@ -1069,7 +1070,6 @@ export function markAddressed(options, { now = () => Date.now() } = {}) {
           state.recorded_push_commits.push(pushCommit);
           state.cycle_counts.total_fix_pushes += 1;
 
-          const cycleKind = inferCycleKind(items, options.cycleKind || null);
           if (cycleKind === "ci" || cycleKind === "mixed") {
             const seenChecks = new Set();
             for (const item of items) {
@@ -1126,10 +1126,12 @@ export function markAddressed(options, { now = () => Date.now() } = {}) {
           );
         }
       }
-      const repeatThreshold = Math.min(
-        cfg.ci.stop_on_repeat_failure,
-        cfg.pr_review.stop_on_repeat_failure,
-      );
+      const repeatThreshold =
+        cycleKind === "ci"
+          ? cfg.ci.stop_on_repeat_failure
+          : cycleKind === "review"
+            ? cfg.pr_review.stop_on_repeat_failure
+            : Math.min(cfg.ci.stop_on_repeat_failure, cfg.pr_review.stop_on_repeat_failure);
       for (const [sig, count] of Object.entries(state.cycle_counts.consecutive_repeat_signatures)) {
         if (count >= repeatThreshold) {
           reasons.push(`stop_on_repeat_failure[${sig}] (${count} >= ${repeatThreshold})`);
