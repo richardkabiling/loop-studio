@@ -43,6 +43,92 @@ const PROTECTED_PATH_PREFIXES = [
 
 const TEST_FILE_PATTERN = /(\.(test|spec)\.[cm]?[jt]sx?$|^tests\/)/i;
 
+const HUMAN_AUTHORITY_DENY_REASONS = {
+  merge: "Blocked `gh pr merge`: PR merges require explicit human authority.",
+  approve: "Blocked `gh pr review --approve`: PR approvals require explicit human authority.",
+  resolve:
+    "Blocked GraphQL `resolveReviewThread`: PR review thread resolution requires explicit human authority.",
+};
+
+function tokenizeShellSegment(segment) {
+  const tokens = [];
+  let current = "";
+  let quote = null;
+  for (let i = 0; i < segment.length; i++) {
+    const ch = segment[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < segment.length) {
+        current += segment[++i];
+      } else if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "\\" && i + 1 < segment.length) {
+      current += segment[++i];
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function findUnquotedSegmentEnd(tail) {
+  let quote = null;
+  for (let i = 0; i < tail.length; i++) {
+    const ch = tail[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < tail.length) i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "\\" && i + 1 < tail.length) {
+      i++;
+    } else if (ch === ";" || ch === "|" || ch === "\n" || (ch === "&" && tail[i + 1] === "&")) {
+      return i;
+    }
+  }
+  return tail.length;
+}
+
+function hasGhPrReviewApprove(command) {
+  const valueFlags = new Set(["--body", "-b", "--body-file", "-F", "--repo", "-R"]);
+  for (const match of command.matchAll(/\bgh\s+pr\s+review\b/gi)) {
+    const tail = command.slice(match.index);
+    const segment = tail.slice(0, findUnquotedSegmentEnd(tail));
+    const tokens = tokenizeShellSegment(segment);
+    for (let i = 3; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (valueFlags.has(tok)) {
+        i++;
+        continue;
+      }
+      if (/^(--body|--body-file|--repo|-b|-F|-R)=/.test(tok)) {
+        continue;
+      }
+      if (tok === "--approve" || tok.startsWith("--approve=")) {
+        return true;
+      }
+      if (/^-[a-zA-Z]*a[a-zA-Z]*$/.test(tok)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function normalizeRepoPath(filePath, repoRoot = DEFAULT_REPO_ROOT) {
   if (!filePath || typeof filePath !== "string") return "";
   const resolved = path.isAbsolute(filePath) ? path.relative(repoRoot, filePath) : filePath;
@@ -90,6 +176,18 @@ export function checkShellCommand(command, env = process.env) {
       decision: "deny",
       reason: "Blocked staging `.env` secret file.",
     };
+  }
+
+  if (/\bgh\s+pr\s+merge\b/i.test(command)) {
+    return { decision: "deny", reason: HUMAN_AUTHORITY_DENY_REASONS.merge };
+  }
+
+  if (hasGhPrReviewApprove(command)) {
+    return { decision: "deny", reason: HUMAN_AUTHORITY_DENY_REASONS.approve };
+  }
+
+  if (/\bgh\s+api\b/i.test(command) && /\bresolveReviewThread\b/.test(command)) {
+    return { decision: "deny", reason: HUMAN_AUTHORITY_DENY_REASONS.resolve };
   }
 
   return { decision: "allow", reason: "" };

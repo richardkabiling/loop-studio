@@ -227,4 +227,34 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("validates LOOP.html npm run citations against package.json while honoring --if-present", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-docs-truth-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, "package.json"),
+        JSON.stringify({ scripts: { "check:tier0": "echo ok", "test:tier1": "echo ok" } }),
+      );
+      fs.writeFileSync(
+        path.join(tmp, "LOOP.html"),
+        [
+          "<code>npm run check:tier0</code>",
+          "<code>npm run test:evals --if-present</code>",
+          "<code>npm --if-present run test:e2e</code>",
+        ].join("\n"),
+      );
+      expect(lintDocsTruth(tmp).errors).toEqual([]);
+
+      fs.writeFileSync(
+        path.join(tmp, "LOOP.html"),
+        ["<code>npm run check:tier0</code>", "<code>npm run missing:script</code>"].join("\n"),
+      );
+      const res = lintDocsTruth(tmp);
+      expect(res.errors.some((e) => e.includes("LOOP.html") && e.includes("missing:script"))).toBe(
+        true,
+      );
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
