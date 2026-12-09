@@ -3,8 +3,8 @@ epic_id: "003"
 slug: "frontier-authoring-loop"
 github_epic: "#11"
 intent_ref: "./intent.md"
-branch_mode: trunk # trunk | epic
-epic_branch: null
+branch_mode: epic # trunk | epic (switched per human decision before PR opening)
+epic_branch: "epic/11-frontier-authoring-loop"
 status: approved
 ---
 

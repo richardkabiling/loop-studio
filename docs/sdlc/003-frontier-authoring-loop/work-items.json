@@ -2,8 +2,8 @@
   "epic_id": "003",
   "slug": "frontier-authoring-loop",
   "github_epic": "#11",
-  "branch_mode": "trunk",
-  "epic_branch": null,
+  "branch_mode": "epic",
+  "epic_branch": "epic/11-frontier-authoring-loop",
   "work_items": [
     {
       "id": "WI-1",
