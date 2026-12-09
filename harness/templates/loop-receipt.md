@@ -15,3 +15,12 @@
   - `drop`: `<count>`
 - **Approval:** `<Approved locally | Approved with PR | PR opened>`
 - **Telemetry:** `<pending-approval | published <ref> | queued (<id>) | skipped>`
+
+### Distributed Gate (Optional — include when post-publish PR listening ran)
+
+- **Listen Status:** `<merged | ready-to-merge (timeout) | pending (timeout) | closed | paused | hard-stopped | offline/rate-limited>` *(use `ready-to-merge (timeout)` only when CI is green and zero unaddressed findings remain; use `pending (timeout)` when CI is still pending/failing)*
+- **Findings Collected:** `<CI: X, PR review: Y>`
+- **Dispositions:** `<fix: A, verify: B, escalate: C, defer: D, drop: E>`
+- **Cycles Used:** `<ci_retries: X/2, review_cycles: Y/2, total_pushes: Z/3>`
+- **Open / Deferred Items:** `<count + refs or none>`
+- **Resume Command:** `<node harness/scripts/pr-listen.mjs listen --pr <N> or N/A>`

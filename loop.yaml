@@ -35,7 +35,7 @@ planning:
 model_routing:
   tiers:
     reasoning:
-      purpose: Intent grilling, design tradeoffs, plan decomposition, improve root-cause analysis
+      purpose: Frontier Exploration (GRAPES), design tradeoffs, plan decomposition, improve root-cause analysis
     orchestrator:
       purpose: Coordinating parallel swarm/worktree waves, multi-target dispatch, and gate orchestration
     researcher:
@@ -119,6 +119,13 @@ gates:
       stop_on_repeat_failure: 2
     pr_review:
       human_controlled: true
+      max_autonomous_cycles: 2
+      stop_on_repeat_failure: 2
+    max_total_fix_pushes: 3
+    listen:
+      max_wait_seconds: 900
+      poll_interval_seconds: 30
+      settle_grace_seconds: 45
 
 triage_cascade:
   provider: typesafe-jev
@@ -175,14 +182,45 @@ telemetry:
     epic_after_intent_approval: true
     work_items_after_plan_approval: true
 
+frontier_exploration:
+  mnemonic: GRAPES
+  orthogonal_readiness: true # Disposition (what to do) is orthogonal to readiness (whether unknowns remain)
+  non_build_prototype_boundary: "Throwaway prototypes in non-build phases stay in ephemeral scratch space and never persist as phase deliverables or enter spec/* PRs."
+  activities:
+    scout:
+      letter: S
+      role: explorer
+      purpose: Gather baseline repo, artifact, and context-pack truth before asking questions.
+    assess:
+      letter: A
+      role: reasoning
+      purpose: Compare options and tradeoffs with grounded recommendations before human alignment.
+    grill:
+      letter: G
+      role: reasoning
+      purpose: Resolve subjective decisions, scope tradeoffs, and EARS ACs with the human.
+    research:
+      letter: R
+      role: researcher
+      purpose: Verify external APIs, specs, and docs against primary sources.
+    explore:
+      letter: E
+      role: explorer
+      purpose: Map targeted codebase symbols, seams, and failure paths.
+    prototype:
+      letter: P
+      role: author
+      ephemeral_in_non_build: true
+      purpose: Run strictly ephemeral throwaway validation for high-risk UI or state seams.
+
 phases:
   intent:
     skill: loop-intent
     recommended_session_tier: reasoning
     artifact: "docs/sdlc/<epic>/intent.md"
     steps:
-      grill: required
-      write: required
+      frontier_exploration: required
+      authoring: required
       local_gate: required
       distributed_gate: optional # Triggered via "Approve with PR"
     local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
@@ -192,8 +230,8 @@ phases:
     per_target: true
     artifact: "docs/sdlc/<epic>/design/<target>.md"
     steps:
-      grill: required
-      write: required
+      frontier_exploration: required
+      authoring: required
       local_gate: required
       distributed_gate: optional # Triggered via "Approve with PR"
     local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
@@ -202,8 +240,8 @@ phases:
     recommended_session_tier: reasoning
     artifact: "docs/sdlc/<epic>/plan.md"
     steps:
-      grill: optional
-      write: required
+      frontier_exploration: optional
+      authoring: required
       local_gate: required
       distributed_gate: optional # Triggered via "Approve with PR"
     local_checks: [lint:artifacts, lint:docs-truth, lint:secrets]
@@ -213,8 +251,8 @@ phases:
     per_work_item: true
     artifact: "PR on wi/<issue-num>-<slug>"
     steps:
-      grill: empty # Empty on standard; brief inline confirm on routine/emergency
-      write: required
+      frontier_exploration: empty # Empty on standard; brief inline confirm on routine/expedited/emergency
+      authoring: required
       local_gate: required
       distributed_gate: required # Mandatory CI + PR
     local_checks: [check:tier0, test:tier1]
@@ -223,8 +261,8 @@ phases:
     recommended_session_tier: reasoning
     artifact: "docs/sdlc/improve/<id>-<slug>.md"
     steps:
-      grill: optional
-      write: required
+      frontier_exploration: optional
+      authoring: required
       local_gate: required
       distributed_gate: optional # Mandatory when modifying harness, lenses, or code
     local_checks: [check:tier0]
@@ -234,13 +272,13 @@ change_tiers:
     risk: lower
     urgency: can-wait
     phases: [build]
-    grill_override: optional
+    frontier_exploration_override: optional
     ci_tiers: [tier0, tier1]
   expedited:
     risk: lower
     urgency: urgent
     phases: [build]
-    grill_override: optional
+    frontier_exploration_override: optional
     ci_tiers: [tier0, tier1]
     label: tier:expedited
   standard:
@@ -253,7 +291,7 @@ change_tiers:
     risk: higher
     urgency: urgent
     phases: [build]
-    grill_override: optional
+    frontier_exploration_override: optional
     ci_tiers: [tier0, tier1]
     label: tier:emergency
 

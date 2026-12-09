@@ -14,8 +14,9 @@ Read [loop.yaml](./loop.yaml) for the complete declarative catalog of targets, p
 
 ## SDLC Loop (5 Phases × 4 Uniform Steps)
 
-Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `distributed gate`** (each marked `required`, `optional`, or `empty` in `loop.yaml`).
+Every phase uses the same 4 steps: **`frontier exploration` → `authoring` → `local gate` → `distributed gate`** (each marked `required`, `optional`, or `empty` in `loop.yaml`).
 
+- **Frontier Exploration (`GRAPES`) & Orthogonal Readiness:** Six activities resolve unknowns on demand—**G**rill (human decisions), **R**esearch (primary sources), **A**ssess (options/tradeoffs), **P**rototype (ephemeral throwaway validation—never committed to non-build deliverables or `spec/*` PRs), **E**xplore (targeted codebase mapping), and **S**cout (baseline context before asking). Disposition (`fix`/`verify`/`escalate`/`defer`/`drop`) is orthogonal to readiness: clear items go directly to **Authoring** (`fix`), factual/empirical unknowns run targeted autonomous `GRAPES` (`verify`), and human/spec decisions run `Scout`/`Assess` → `Grill` (`escalate`).
 - **Phase skills (`.agents/skills/`):** `loop` (status/router), `loop-intent`, `loop-design`, `loop-plan`, `loop-build`, `loop-improve`.
 - **Change tiers:**
   - `routine` / `expedited`: low-risk single-target fixes → direct to `loop-build` (mandatory PR + CI).
@@ -31,19 +32,18 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
   - Opt-in (`branch_mode: epic`): `epic/<epic-num>-<slug>` only when `plan.md` / `work-items.json` explicitly flags coupled changes that cannot keep intermediate `main` green.
   - Non-build phases (`intent`, `design`, `plan`, `improve` notes): local approval commits directly to `main`, or opens `spec/<epic-id>-<phase>` PR when the user selects **"Approve with PR"**.
 
-## Local Gate & Context-Less Lens Reviews
+## Symmetric Gate-to-Frontier Routing & Context-Less Reviews
 
-1. Run deterministic checks (`npm run check:tier0`; plus `npm run test:tier1` on `build`). Retry limits come from `loop.yaml` `gates` (`gates.defaults`: 3 fix attempts / 2 consecutive identical repeats; `gates.distributed.ci`: 2 / 2).
-2. Assemble context-less reviewer prompts with `node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--anchor <path[#span][::note]>...] [--out <dir>] [--round N --diff <path> | --full]`.
-3. Spawn read-only `lens-reviewer` workers in parallel with fresh context (no parent conversation history; `max_turns: 8`, `max_exploration_turns: 3`). In **`agy`**, dispatch all canonical roles via **`swarm`** using `harness/generated/agy-swarm.json` (`action: "add"` with each role's `model`, `workspace`, read-only brief note, and prompt file reference from `--out <dir>`) and **`kill` review/judge workers immediately after each round**.
-4. Run primary System-1 dedupe & triage with `node harness/scripts/jev-triage.mjs --dedupe --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] --findings <file.json> --out <dir>` *(run as its own command with outbound access to `https://api.typesafe.ai`; collapses O(N) paraphrased duplicates before triage, enforces `max_findings_per_lens: 5` descending by expected severity + `block` probability, and settles 100% of Jev-answered findings via direct argmax with non-blocking confidence/grounding warning metadata)*.
-5. **Hard fallback only:** Run a single context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`) via `lens-assemble.mjs judge` **only** when `<dir>/escalated-findings.json` is non-empty due to a hard fallback (missing `TYPESAFE_API_KEY`, API/network error, payload >64 KB, or explicit `--mode system2-only`/`shadow`). Merge and verify deterministic dispositions with `node harness/scripts/lens-assemble.mjs route --jev <dir>/jev-result.json [--judgments <sys2.json>] --phase <p> --round N`.
-   - `fix` / `verify`: resolve before local approval (`minor`-only after Round 1 fixes locally and exits without Round 2; `critical`/`major` triggers a follow-up round).
-   - `escalate`: stop and ask the human, then run a follow-up round after resolution.
-   - `defer`: record follow-up (non-blocking).
-   - `drop` (including `severity: nit`): log for `loop-improve` calibration.
-   - **Round caps (`gates.local.lens_review`):** Round `1` is the default (`default_max_rounds: 1`); clean rounds or `minor`-only fixes exit after Round 1. Rounds `2–4` (`hard_max_rounds: 4`) run conditionally/autonomously **only** when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]`. **Round `5+` requires explicit human approval** (`--approve-extended-rounds`). Follow-up rounds run **full** re-review after `critical`/`escalate` and **diff-only** (`--diff`) otherwise.
-6. Present the concise loop receipt (including Jev settled/warning breakdown or System-2 hard-fallback note) and stop for explicit human approval (`Approve`, `Approve with PR`, or `Open PR`).
+Local Gate and Distributed Gate run in separate passes (a failed Local Gate never publishes to Distributed Gate), obey the same deterministic vs. semantic split, and converge on `lens-assemble.mjs route`'s formal `frontier_plan`:
+
+1. **Deterministic failure lane (bypasses `jev-triage.mjs`):** Run Local Tier 0/1 checks (`npm run check:tier0`; plus `npm run test:tier1` on `build`; retry cap per `gates.defaults`: 3 attempts / 2 repeats) or collect Distributed CI check failures (`gates.distributed.ci`: 2 / 2). Confirmed deterministic failures enter `frontier_plan` directly (`fix`/`verify`, or `escalate` if spec-contradicting).
+2. **Semantic review lane:** Assemble context-less reviewer prompts with `node harness/scripts/lens-assemble.mjs review --phase <p> [--target <t>] --artifact <path> [--anchor <path[#span][::note]>...] [--out <dir>] [--round N --diff <path> | --full]` and spawn parallel read-only `lens-reviewer` workers with fresh context (`max_turns: 8`, `max_exploration_turns: 3`; in **`agy`**, dispatch via **`swarm`** using `harness/generated/agy-swarm.json` and **`kill`** review/judge workers immediately after each round). Local lens critiques always run through `jev-triage.mjs --dedupe` + `lens-assemble.mjs route`; Distributed PR review comments may reuse the same pipeline on a case-by-case basis, with external PR comments deterministically promoted from `drop` → `escalate` (never silently dropped).
+3. Run primary System-1 dedupe & triage with `node harness/scripts/jev-triage.mjs --dedupe --phase <p> [--target <t>] --artifact <path> [--supporting <p>...] --findings <file.json> --out <dir>` *(run as its own command with outbound access to `https://api.typesafe.ai`; enforces `max_findings_per_lens: 5` and settles 100% of Jev-answered findings via direct argmax)*.
+4. **Hard fallback only:** Run a single context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`) via `lens-assemble.mjs judge` **only** when `<dir>/escalated-findings.json` is non-empty (missing `TYPESAFE_API_KEY`, API/network error, payload >64 KB, or `--mode system2-only`/`shadow`). Route via `node harness/scripts/lens-assemble.mjs route --jev <dir>/jev-result.json [--judgments <sys2.json>] --phase <p> --round N` into `frontier_plan`:
+   - `fix` (`readiness: clear`) → direct **Authoring**; `verify` (`readiness: unsettled`) → targeted autonomous `GRAPES` (`Explore`/`Research`/`Prototype`) before Authoring; `escalate` (`readiness: unsettled`) → `Scout`/`Assess` + human `Grill` (then follow-up round); `defer` / `drop` (`readiness: settled`) → non-blocking tracking / calibration log.
+   - **Local round caps (`gates.local.lens_review`):** Round `1` default (`minor`-only fixes exit without Round 2); Rounds `2–4` conditional on `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]` (`--full` after `critical`/`escalate`; `--diff` otherwise); **Round `5+` requires explicit human approval** (`--approve-extended-rounds`).
+5. **Post-Publish Distributed-Gate Listening & Standing Push Authority:** After human-approved PR publication (`gh pr create` + `npm run telemetry:evidence`), run `node harness/scripts/pr-listen.mjs listen --pr <N> --phase <p> [--target <t>] [--timeout <sec>]` (persisted under git-common-dir `.loop-studio/pr-listener/pr-<N>.json`). Pass `--timeout` within the host tool's shell timeout budget across `agy`, Claude Code, Cursor, and Codex (or use tool-native backgrounding/wakeup) so `pr-listen.mjs` exits cleanly with its structured event and resume command rather than being killed mid-poll. Human-approved PR publication grants bounded standing push authority **only** for clear in-phase fixes that pass the full **automated Local Gate** within `gates.distributed` caps (`ci`: 2/check, `pr_review`: 2 cycles, `max_total_fix_pushes`: 3, repeat stop: 2); hard-stop immediately on `escalate`, `Grill`, disputed PR feedback, substantive `spec/*` edits, upstream contradictions, guard blocks, or cap exhaustion.
+6. Present the concise loop receipt and stop for explicit human approval (`Approve`, `Approve with PR`, or `Open PR`).
 
 ## Key Commands
 
@@ -60,10 +60,12 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 | `node harness/scripts/jev-proportionality-guard.mjs --help` | System-1 proportionality diff guard (TS AST/import/call-graph + `package.json` deps + Jev 3-zone gate for `routine`/`expedited` diffs) |
 | `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening & test-proportionality guard (`guardChoice` + `testProportionalityChoice` 3-zone gate + offline fallback for `*.test.*` diffs) |
 | `node harness/scripts/ticket-telemetry.mjs --help` | Post-approval issue filing (`file-issue`), Issue-first telemetry comments (`publish`), managed PR review evidence (`evidence`), and worktree-safe queue/open-PR reconciliation (`npm run telemetry:flush`) |
+| `node harness/scripts/pr-listen.mjs --help` | Bounded post-publish PR listener (`listen`), addressed-item/cycle tracker (`mark-addressed`), and hygiene-gated factual thread replies (`reply`) under `.loop-studio/pr-listener/` |
 | `node harness/scripts/context-pack.mjs --help` | Build minimal token-budgeted context pack for a phase/Work Item |
 
 ## Hard Safety Boundaries
 
 - Never push directly to `main` during `build`, never force-push or run destructive git resets/cleans, and never read/stage `.env*` or private keys.
+- Never auto-merge PRs (`gh pr merge`), auto-approve PRs (`gh pr review --approve`/`-a`), or auto-resolve PR review threads (`resolveReviewThread`)—enforced deterministically by `harness/guards/policy.mjs`; irreversible actions always stop for human approval.
 - Never weaken existing test assertions to force green builds without an explicit spec change.
-- Agent logins never count as PR approvers; irreversible actions always stop for human approval.
+- Agent logins never count as PR approvers.
