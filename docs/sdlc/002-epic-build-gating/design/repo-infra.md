@@ -8,7 +8,7 @@ ac_ids:
   - AC-007
   - AC-009
   - AC-010
-status: approved
+status: superseded
 ---
 
 # Design: Repository Infrastructure, Git Hooks & GitHub Templates (`repo-infra`)

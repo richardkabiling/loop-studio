@@ -13,7 +13,7 @@ ac_ids:
   - AC-008
   - AC-009
   - AC-010
-status: approved
+status: superseded
 ---
 
 # Design: Harness Visual Infographic (`harness-docs`)

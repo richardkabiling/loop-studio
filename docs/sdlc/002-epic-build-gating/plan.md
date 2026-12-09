@@ -5,7 +5,7 @@ github_epic: "#10"
 intent_ref: "./intent.md"
 branch_mode: epic # trunk | epic
 epic_branch: "epic/10-epic-build-gating"
-status: approved
+status: superseded
 ---
 
 # Plan: Epic-Level Full Build Execution & Work-Item-Level Gating

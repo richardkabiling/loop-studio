@@ -8,10 +8,12 @@ targets:
   - "harness-runtime"
   - "harness-docs"
   - "repo-infra"
-status: approved
+status: superseded
 ---
 
 # Intent: Epic-Level Full Build Execution & Work-Item-Level Gating
+
+> **Superseded:** Absorbed and superseded prior to build by [Epic 004: Epic-Level Dynamic DAG Build, Incremental Pushing, Work-Item Gating & Fast Local Gates](../004-dynamic-dag-build-and-fast-gates/intent.md) (`#28`).
 
 ## Problem & Motivation
 
