@@ -23,4 +23,4 @@
 - **Dispositions:** `<fix: A, verify: B, escalate: C, defer: D, drop: E>`
 - **Cycles Used:** `<ci_retries: X/2, review_cycles: Y/2, total_pushes: Z/3>`
 - **Open / Deferred Items:** `<count + refs or none>`
-- **Resume Command:** `<node harness/scripts/pr-listen.mjs listen --pr <N> or N/A>`
+- **Resume / Next Action:** `<node harness/scripts/pr-listen.mjs listen --pr <N> for timeout/offline; phase Frontier Exploration & human approval for paused/hard-stopped; N/A when merged/closed>`
