@@ -1,5 +1,5 @@
 name: Epic
-description: Top-level initiative linking Intent, Designs, Plan, and child Work Items
+description: Top-level initiative filed post-intent local gate approval; serves as the canonical telemetry ticket for intent, design, and plan milestones
 title: "[Epic] "
 labels: ["type:epic", "tier:standard"]
 body:

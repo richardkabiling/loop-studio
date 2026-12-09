@@ -3,16 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { REPO_ROOT, relPath, walkFiles } from "./lib.mjs";
+import { CANONICAL_SECRET_PATTERNS } from "./telemetry-hygiene.mjs";
 
-const SECRET_PATTERNS = [
-  { name: "Private key header", re: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/ },
-  { name: "GitHub token", re: /\bgh[pousr]_[A-Za-z0-9_]{30,}\b/ },
-  { name: "AWS access key", re: /\bAKIA[0-9A-Z]{16}\b/ },
-  {
-    name: "Generic API key assignment",
-    re: /\b(OPENAI|ANTHROPIC|GEMINI|TYPESAFE)_API_KEY\s*=\s*["']?[A-Za-z0-9_-]{20,}/,
-  },
-];
+const SECRET_PATTERNS = CANONICAL_SECRET_PATTERNS;
 
 const IGNORE_DIRS = new Set([
   "node_modules",
