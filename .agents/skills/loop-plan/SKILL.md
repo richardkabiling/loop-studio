@@ -17,8 +17,8 @@ description: Runs the Plan phase of the Loop Studio SDLC harness (optional grill
 
 - Write `docs/sdlc/<epic-id>-<slug>/plan.md` (`harness/templates/plan.md`) and machine-checkable `docs/sdlc/<epic-id>-<slug>/work-items.json` (keeping slicing and verification commands proportional to the active `proportionality_notes` and each target's `loop.yaml` tiers) declaring:
   - `epic_id`, `branch_mode` (`trunk` | `epic`), and optional `epic_branch`.
-  - Ordered **Work Items** grouped into parallel **waves**, each with: `id`, `title`, `target`, `depends_on[]`, `ac_ids[]`, disjoint `owned_paths[]` within its wave, `tasks[]`, and `verify_command`.
-- Create GitHub Child Issues (`type:work-item`, `target:<id>`, `tier:standard`) with Task checklists linked to the parent Epic issue via `gh issue create`.
+  - Ordered **Work Items** grouped into parallel **waves**, each with: `id`, `title`, `target`, `github_issue: "#TBD"`, `depends_on[]`, `ac_ids[]`, disjoint `owned_paths[]` within its wave, `tasks[]`, and `verify_command`.
+- **Do not file GitHub Work Item child issues before local gate approval.**
 
 ## 3. Local Gate (Required)
 
@@ -29,9 +29,9 @@ description: Runs the Plan phase of the Loop Studio SDLC harness (optional grill
    - Run primary Jev dedupe & direct-argmax triage as its own command (needs network for `https://api.typesafe.ai`; settles 100% of Jev-answered findings with non-blocking confidence/grounding warning metadata): `node harness/scripts/jev-triage.mjs --dedupe --phase plan --artifact docs/sdlc/<epic-id>-<slug>/plan.md --supporting docs/sdlc/<epic-id>-<slug>/intent.md --findings <gate-dir>/findings.json --out <gate-dir>`.
    - **Hard fallback only:** Only if `<gate-dir>/escalated-findings.json` is non-empty (missing API key, API error, >64 KB payload, or explicit `--mode system2-only`/`shadow`), run `lens-assemble.mjs judge` + context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`; in `agy`, via `swarm` then `kill`), then merge via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json] --phase plan --round <N>`.
    - Exit after Round 1 if clean or if only `minor` `fix`/`verify` findings remain (apply `minor` fixes locally without requiring Round 2). Rounds `2–4` run conditionally/autonomously **only** when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]` (`--full` after `critical`/`escalate`; `--diff` otherwise); Round `5+` requires explicit human approval (`--approve-extended-rounds`).
-3. **Human local approval:** Present the loop receipt and wave graph, and ask: **Approve** (commit to `main`) or **Approve with PR**.
+3. **Human local approval & post-approval filing/telemetry:** Present the loop receipt (`Telemetry: pending-approval`) and wave graph, and ask: **Approve** (commit to `main`) or **Approve with PR**. Immediately **after** approval (before committing/branching), update `plan.md` frontmatter from `status: draft` to `status: approved`, run `npm run telemetry:file-issue -- --kind work-item --artifact docs/sdlc/<epic-id>-<slug>/work-items.json --wi <WI-id> --key wi:<epic-id>-<WI-id> ...` for each Work Item (creating/patching `#TBD` or queueing if offline), then run `npm run telemetry:publish -- --phase plan --gate local --tier standard --artifact docs/sdlc/<epic-id>-<slug>/plan.md [--target-key epic:<epic-id>] [--jev-result ... --route-result ...]` to the Parent Epic Issue. Treat `queued` as non-blocking and report status; on exit `3` (hygiene violation), keep local approval intact and remediate before writing to GitHub.
 
 ## 4. Distributed Gate (Optional)
 
-- Run only if the user chose **Approve with PR**: branch `spec/<epic-id>-plan`, open PR via `gh pr create`, verify CI Tier 0 green (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), and merge.
+- Run only if the user chose **Approve with PR**: branch `spec/<epic-id>-plan`, open PR via `gh pr create`, run `npm run telemetry:evidence -- --pr <num> --canonical-issue <epic-num> --phase plan ...`, verify CI Tier 0 green (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), merge (or close), and run `npm run telemetry:flush`.
 - Write `docs/sdlc/<epic-id>-<slug>/handoffs/plan.md` before entering `loop-build`.

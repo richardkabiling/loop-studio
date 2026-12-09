@@ -17,8 +17,8 @@ description: Runs the Intent phase of the Loop Studio SDLC harness (grill proble
 
 ## 2. Write (Required)
 
-- Write `docs/sdlc/<epic-id>-<slug>/intent.md` using `harness/templates/intent.md`, listing affected targets from `loop.yaml` and unique `AC-###` IDs while keeping scope strictly aligned to the active `proportionality_notes`.
-- Create or update the GitHub Parent Epic Issue (`type:epic`, `tier:standard`) via `gh issue create` (when `gh` is configured) linking `intent.md`.
+- Write `docs/sdlc/<epic-id>-<slug>/intent.md` using `harness/templates/intent.md` with `github_epic: "#TBD"`, listing affected targets from `loop.yaml` and unique `AC-###` IDs while keeping scope strictly aligned to the active `proportionality_notes`.
+- **Do not file the GitHub Parent Epic Issue before local gate approval.**
 
 ## 3. Local Gate (Required)
 
@@ -29,9 +29,9 @@ description: Runs the Intent phase of the Loop Studio SDLC harness (grill proble
    - Run primary Jev dedupe & direct-argmax triage as its own command (needs network for `https://api.typesafe.ai`; settles 100% of Jev-answered findings with non-blocking confidence/grounding warning metadata): `node harness/scripts/jev-triage.mjs --dedupe --phase intent --artifact docs/sdlc/<epic-id>-<slug>/intent.md --findings <gate-dir>/findings.json --out <gate-dir>`.
    - **Hard fallback only:** Only if `<gate-dir>/escalated-findings.json` is non-empty (missing API key, API error, >64 KB payload, or explicit `--mode system2-only`/`shadow`), assemble the System-2 prompt with `lens-assemble.mjs judge --findings <gate-dir>/escalated-findings.json [--out <gate-dir>/judge-prompt.md]` and run a single context-less `triage-judge` (`max_turns: 6`, `max_exploration_turns: 2`; in `agy`, via `swarm` then `kill`). Merge and verify routing via `node harness/scripts/lens-assemble.mjs route --jev <gate-dir>/jev-result.json [--judgments <gate-dir>/sys2-judgments.json] --phase intent --round <N>`.
    - Exit after Round 1 if clean or if only `minor` `fix`/`verify` findings remain (apply `minor` fixes locally without requiring Round 2). Stop for human input on `escalate` items and record `defer` items. Rounds `2–4` run conditionally/autonomously **only** when `disposition ∈ [escalate, fix, verify]` **AND** `severity ∈ [critical, major]` (`--full` after `critical`/`escalate`; `--diff <path>` otherwise); Round `5+` requires explicit human approval (`--approve-extended-rounds`).
-3. **Human local approval:** Present the loop receipt (`harness/templates/loop-receipt.md`) and ask: **Approve** (commit to `main`) or **Approve with PR**.
+3. **Human local approval & post-approval filing/telemetry:** Present the loop receipt (`harness/templates/loop-receipt.md`) with `Telemetry: pending-approval` and ask: **Approve** (commit to `main`) or **Approve with PR**. Immediately **after** approval (and before committing to `main` or creating `spec/*`), update `intent.md` frontmatter from `status: draft` to `status: approved`, run `npm run telemetry:file-issue -- --kind epic --artifact docs/sdlc/<epic-id>-<slug>/intent.md --key epic:<epic-id> ...` (creates or queues Epic Issue and patches `#TBD`), then run `npm run telemetry:publish -- --phase intent --gate local --tier standard --artifact docs/sdlc/<epic-id>-<slug>/intent.md [--jev-result ... --route-result ...]` (never fabricate unexposed optional metrics). Treat `queued` as non-blocking and report `published <ref>` or `queued (<id>)`; on exit `3` (hygiene violation), keep local approval intact, remediate the offending field, and re-run before writing to GitHub.
 
 ## 4. Distributed Gate (Optional)
 
-- Run only if the user chose **Approve with PR**: branch `spec/<epic-id>-intent`, push, open a PR via `gh pr create`, wait for CI Tier 0 green (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), and merge.
+- Run only if the user chose **Approve with PR**: branch `spec/<epic-id>-intent`, push, open a PR via `gh pr create`, run `npm run telemetry:evidence -- --pr <num> --canonical-issue <epic-num> --phase intent ...`, wait for CI Tier 0 green (cap autonomous CI retries per `gates.distributed.ci`: 2 attempts / 2 repeats), merge (or close), and run `npm run telemetry:flush` so open-PR reconciliation publishes `gate: "distributed"` only on merge and cleans up on unmerged close.
 - Write `docs/sdlc/<epic-id>-<slug>/handoffs/intent.md` (`harness/templates/handoff.md`) before moving to `loop-design`.

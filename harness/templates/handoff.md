@@ -9,7 +9,7 @@ next_phase: "<next phase>"
 
 ## Completed Artifacts
 
-- <!-- Exact repo file paths and GitHub Issue/PR numbers -->
+- <!-- Exact repo file paths and GitHub Issue/PR numbers (note `#TBD (queued)` if upstream issue filing occurred offline and awaits `npm run telemetry:flush`) -->
 
 ## Settled Decisions
 

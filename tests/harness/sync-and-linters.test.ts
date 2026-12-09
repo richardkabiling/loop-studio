@@ -187,6 +187,32 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
     const biome = JSON.parse(fs.readFileSync("biome.json", "utf8"));
     expect(biome.files.ignore).toContain(".loop-studio");
     expect(fs.readFileSync(".gitignore", "utf8")).toContain(".loop-studio/");
+
+    // loop.yaml telemetry block and canonical skill post-approval/telemetry contract (WI-4)
+    expect(loop.telemetry).toMatchObject({
+      schema_version: "1.0",
+      canonical_precedence: "issue_first",
+      queue_dir: ".loop-studio/publish-queue",
+      pending_prs_dir: ".loop-studio/pending-prs",
+      max_telemetry_comment_bytes: 16384,
+      max_evidence_comment_bytes: 24576,
+    });
+    expect(loop.telemetry.ticket_filing_policy).toEqual({
+      epic_after_intent_approval: true,
+      work_items_after_plan_approval: true,
+    });
+    expect(fs.readFileSync(".agents/skills/loop-intent/SKILL.md", "utf8")).toContain(
+      "telemetry:file-issue",
+    );
+    expect(fs.readFileSync(".agents/skills/loop-plan/SKILL.md", "utf8")).toContain(
+      "telemetry:file-issue",
+    );
+    for (const skill of ["loop-intent", "loop-design", "loop-plan", "loop-build", "loop-improve"]) {
+      const content = fs.readFileSync(`.agents/skills/${skill}/SKILL.md`, "utf8");
+      expect(content).toContain("telemetry:publish");
+      expect(content).toContain("telemetry:evidence");
+      expect(content).toContain("telemetry:flush");
+    }
   });
 
   it("allows local .env when gitignored but blocks unignored .env files", () => {

@@ -164,6 +164,17 @@ system1_guards:
     max_state_chars: 64000
     fallback_on_missing_key_or_error: structural_warn
 
+telemetry:
+  schema_version: "1.0"
+  canonical_precedence: issue_first # issue when linked; pr fallback only when no linked issue exists
+  queue_dir: .loop-studio/publish-queue # resolved relative to git common dir
+  pending_prs_dir: .loop-studio/pending-prs # resolved relative to git common dir
+  max_telemetry_comment_bytes: 16384
+  max_evidence_comment_bytes: 24576
+  ticket_filing_policy:
+    epic_after_intent_approval: true
+    work_items_after_plan_approval: true
+
 phases:
   intent:
     skill: loop-intent

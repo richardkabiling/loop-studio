@@ -24,7 +24,8 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 
 ## Planning & Branching
 
-- **3 levels:** **Epic** (GitHub Parent Issue, `type:epic`) → **Work Item** (GitHub Child Issue, `type:work-item`, disjoint owned paths) → **Task** (checklist inside the Work Item).
+- **3 levels:** **Epic** (GitHub Parent Issue, `type:epic`, filed post-`intent` approval) → **Work Item** (GitHub Child Issue, `type:work-item`, disjoint owned paths, filed post-`plan` approval) → **Task** (checklist inside the Work Item).
+- **Telemetry & PR Evidence (`loop.yaml` `telemetry:`):** Post-approval milestones publish compact Loop Receipt + JSON v1 comments via `ticket-telemetry.mjs` using Issue-first canonical precedence (PR fallback only when ticketless; standalone `improve` skips), while opened PRs upsert a managed `<!-- loop-studio:pr-evidence v1 -->` comment (`evidence`) and reconcile `gate: "distributed"` on merge via `flush`. Offline/deferred calls queue non-blockingly under shared git-common-dir `.loop-studio/publish-queue/` with opportunistic auto-flush; fail-closed secret/path/dump blocks (exit `3`) withhold payloads from GitHub and the queue without revoking local approval.
 - **Hybrid branching:**
   - Default (`branch_mode: trunk`): `wi/<issue-num>-<slug>` off `main` (in isolated `git worktree`s for parallel waves) → squash-merged via mandatory PR.
   - Opt-in (`branch_mode: epic`): `epic/<epic-num>-<slug>` only when `plan.md` / `work-items.json` explicitly flags coupled changes that cannot keep intermediate `main` green.
@@ -58,6 +59,7 @@ Every phase uses the same 4 steps: **`grill` → `write` → `local gate` → `d
 | `node harness/scripts/jev-tier-check.mjs --help` | System-1 change-tier diff guard (deterministic `path_floors` + Jev `tierChoice` for `routine`/`expedited` PRs) |
 | `node harness/scripts/jev-proportionality-guard.mjs --help` | System-1 proportionality diff guard (TS AST/import/call-graph + `package.json` deps + Jev 3-zone gate for `routine`/`expedited` diffs) |
 | `node harness/scripts/jev-test-guard.mjs --help` | System-1 semantic test-weakening & test-proportionality guard (`guardChoice` + `testProportionalityChoice` 3-zone gate + offline fallback for `*.test.*` diffs) |
+| `node harness/scripts/ticket-telemetry.mjs --help` | Post-approval issue filing (`file-issue`), Issue-first telemetry comments (`publish`), managed PR review evidence (`evidence`), and worktree-safe queue/open-PR reconciliation (`npm run telemetry:flush`) |
 | `node harness/scripts/context-pack.mjs --help` | Build minimal token-budgeted context pack for a phase/Work Item |
 
 ## Hard Safety Boundaries

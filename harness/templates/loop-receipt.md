@@ -1,6 +1,7 @@
 # Loop Receipt
 
 - **Phase:** `<intent|design|plan|build|improve>`
+- **Gate:** `<local|distributed>`
 - **Tier:** `<routine|expedited|standard|emergency>`
 - **Target / Work Item:** `<target-id / WI-#>`
 - **Primary Artifact:** `<path or PR>`
@@ -13,3 +14,4 @@
   - `defer`: `<count + tracking refs>`
   - `drop`: `<count>`
 - **Approval:** `<Approved locally | Approved with PR | PR opened>`
+- **Telemetry:** `<pending-approval | published <ref> | queued (<id>) | skipped>`

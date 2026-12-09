@@ -12,7 +12,7 @@ Inspect repo state, classify the change tier, and route the user to the right ph
 ## Workflow
 
 1. **Inspect state (read-only):**
-   - Run `npm run harness:doctor` if environment health is uncertain.
+   - Run `npm run harness:doctor` if environment health or telemetry queue state is uncertain. Clearly distinguish: (a) healthy pending `.loop-studio/publish-queue/` items awaiting auto-flush (`npm run telemetry:flush`), (b) per-item remote failures (surface recorded error details and recovery options: fix auth/target and run `npm run telemetry:flush`, or inspect/discard dead-lettered entries without blocking active work), and (c) tracked `.loop-studio/pending-prs/` entries awaiting merge/close reconciliation.
    - Check active artifacts under `docs/sdlc/` and open GitHub Epics/Work Items via `gh issue list --label type:epic` (when `gh` is configured).
 2. **Classify change tier (see `loop.yaml`):**
    - Check touched/planned paths against `path_floors` (`packages/schema/**`, `lenses/**`, `harness/guards/**`, `.github/workflows/**`, `templates/**` → minimum `standard`).
