@@ -1,10 +1,10 @@
 id: resolution
-purpose: Routing — distinguishes direct edits to the current phase artifact from local verification/spikes and upstream escalations.
+purpose: Routing — distinguishes direct Authoring from factual/empirical Frontier Exploration (GRAPES) and human Grill / upstream escalations.
 question: What kind of action is required to resolve this finding?
 values:
   - key: fix_here
-    description: Confirmed and clear; edit the current phase artifact directly.
+    description: Confirmed and unambiguous; proceed directly to Authoring in the current phase.
   - key: verify_or_spike
-    description: Unconfirmed/likely defect, unknown repo truth, or technical uncertainty; verify locally or run a timeboxed spike before editing.
+    description: Unconfirmed/likely defect, unknown repo truth, or empirical risk; enter Frontier Exploration using targeted factual/empirical GRAPES activities (Explore, Research, or ephemeral Prototype) before authoring.
   - key: escalate_upstream
-    description: Requires a stakeholder decision, scope tradeoff, or reopening an earlier phase to resolve a contradiction.
+    description: Requires a stakeholder decision, scope/tradeoff resolution, substantive spec/* change, or reopening an earlier phase via Frontier Exploration (Scout/Assess prep + human Grill).
