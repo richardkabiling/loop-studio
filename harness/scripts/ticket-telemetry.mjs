@@ -627,6 +627,12 @@ export function renderTelemetryComment(record) {
       lines.push(`  - ${item}`);
     }
   }
+  if (record.distributed_gate && typeof record.distributed_gate === "object") {
+    const dg = record.distributed_gate;
+    lines.push(
+      `- **Distributed Gate:** findings: ${dg.findings_collected ?? 0} | pushes: ${dg.cycles_used?.total_pushes ?? 0} | exit: ${dg.exit_reason ?? "n/a"}`,
+    );
+  }
   lines.push(`- **Approval:** \`${record.approval.status}\``);
   lines.push("");
   lines.push("<details>");
@@ -653,6 +659,7 @@ export function renderTelemetryComment(record) {
  *   lensSummary?: string | null;
  *   deferredItems?: string[];
  *   proofRefs?: string[];
+ *   distributedSummary?: Record<string, any> | null;
  * }} opts
  */
 function escapeTableCell(raw) {
@@ -667,6 +674,7 @@ export function renderEvidenceComment({
   lensSummary = null,
   deferredItems = [],
   proofRefs = [],
+  distributedSummary = null,
 }) {
   const lines = [PR_EVIDENCE_MARKER, "## PR Review Evidence", ""];
 
@@ -711,6 +719,28 @@ export function renderEvidenceComment({
     lines.push("- Not applicable");
   } else {
     for (const ref of proofRefs) lines.push(`- ${ref}`);
+  }
+
+  if (distributedSummary && typeof distributedSummary === "object") {
+    const d = distributedSummary.dispositions || {};
+    const c = distributedSummary.cycles_used || {};
+    const openVal = Array.isArray(distributedSummary.open_items)
+      ? distributedSummary.open_items.length
+      : (distributedSummary.open_items ?? 0);
+    const defVal = Array.isArray(distributedSummary.deferred_items)
+      ? `${distributedSummary.deferred_items.length}${distributedSummary.deferred_items.length > 0 ? ` (${distributedSummary.deferred_items.join(", ")})` : ""}`
+      : (distributedSummary.deferred_items ?? 0);
+    lines.push("");
+    lines.push("### Distributed Gate Listening");
+    lines.push(`- **Exit Reason:** ${distributedSummary.exit_reason ?? "n/a"}`);
+    lines.push(`- **Findings Collected:** ${distributedSummary.findings_collected ?? 0}`);
+    lines.push(
+      `- **Dispositions:** fix: ${d.fix ?? 0} | verify: ${d.verify ?? 0} | escalate: ${d.escalate ?? 0} | defer: ${d.defer ?? 0} | drop: ${d.drop ?? 0}`,
+    );
+    lines.push(
+      `- **Cycles Used:** ci_retries: ${c.ci_retries ?? 0} | review_cycles: ${c.review_cycles ?? 0} | total_pushes: ${c.total_pushes ?? 0}`,
+    );
+    lines.push(`- **Open Items:** ${openVal} | **Deferred Items:** ${defVal}`);
   }
 
   return lines.join("\n");
@@ -1435,6 +1465,280 @@ function resolveTargetFromLocalState({ targetKey, stateDirs }) {
  * @param {Record<string, any>} [options]
  * @param {{ ghRunner?: GhRunner }} [deps]
  */
+function isEpicTargetPr(entry, prInfo) {
+  if (entry?.pr_scope === "wi-to-epic") return true;
+  const baseRef = typeof prInfo?.baseRefName === "string" ? prInfo.baseRefName : "";
+  return baseRef.startsWith("epic/");
+}
+
+function fetchPrView({ repo, prNumber, root, ghRunner }) {
+  const viewRes = ghRunner(
+    [
+      "pr",
+      "view",
+      String(prNumber),
+      "--repo",
+      repo,
+      "--json",
+      "state,baseRefName,mergedAt,mergeCommit,headRefOid,url",
+    ],
+    { cwd: root },
+  );
+  if (viewRes.status !== 0) {
+    throw new Error(
+      `gh pr view #${prNumber} failed: ${(viewRes.stderr || "").trim() || "unknown error"}`,
+    );
+  }
+  return JSON.parse(viewRes.stdout || "{}");
+}
+
+function reconcileClosedPrLocked({ stateDirs, prNumber, prFile = null }) {
+  const targetPrFile = prFile || path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
+  let removedPendingPr = false;
+  if (fs.existsSync(targetPrFile)) {
+    fs.unlinkSync(targetPrFile);
+    removedPendingPr = true;
+  }
+
+  let removedQueueItems = 0;
+  for (const fp of listQueueFiles(stateDirs.queueDir)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+      if (
+        parsed?.type === "publish-telemetry" &&
+        parsed.record?.gate === "distributed" &&
+        Number(parsed.record?.links?.pr_number) === Number(prNumber)
+      ) {
+        fs.unlinkSync(fp);
+        removedQueueItems += 1;
+      }
+    } catch {
+      // Leave corrupt queue entries for flushQueue error reporting
+    }
+  }
+
+  return {
+    status: "reconciled",
+    prNumber,
+    removedPendingPr,
+    removedQueueItems,
+  };
+}
+
+function reconcileMergedPrLocked(
+  {
+    root,
+    repo,
+    prNumber,
+    prInfo,
+    entry = null,
+    prFile = null,
+    distributedSummary = null,
+    fallbackMeta = {},
+  },
+  { ghRunner },
+) {
+  const targetIssue =
+    entry?.canonical_target?.kind === "issue"
+      ? entry.canonical_target.number
+      : parseIssueRef(fallbackMeta.canonicalIssue ?? null);
+  const effectiveEntry = {
+    ...(entry || {}),
+    ...(fallbackMeta.prScope ? { pr_scope: fallbackMeta.prScope } : {}),
+  };
+  const summary = distributedSummary ?? entry?.distributed_summary ?? null;
+  const baseRefName = typeof prInfo?.baseRefName === "string" ? prInfo.baseRefName : null;
+
+  if (isEpicTargetPr(effectiveEntry, prInfo)) {
+    let evidenceAction = null;
+    if (summary && typeof summary === "object") {
+      const evRes = publishEvidence(
+        {
+          root,
+          repo,
+          prNumber,
+          canonicalIssue: targetIssue,
+          epicId: entry?.epic_id ?? fallbackMeta.epicId ?? null,
+          slug: entry?.slug ?? fallbackMeta.slug ?? null,
+          phase: entry?.phase || fallbackMeta.phase || "build",
+          target: entry?.target ?? fallbackMeta.target ?? null,
+          workItemId: entry?.work_item_id ?? fallbackMeta.workItemId ?? null,
+          tier: entry?.tier || fallbackMeta.tier || "standard",
+          branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
+          artifactPath: entry?.artifact_path ?? fallbackMeta.artifactPath ?? null,
+          distributedSummary: summary,
+          noFlush: true,
+          skipPendingPrWrite: true,
+        },
+        { ghRunner },
+      );
+      evidenceAction = evRes.action || evRes.status;
+    }
+    if (prFile && fs.existsSync(prFile)) {
+      fs.unlinkSync(prFile);
+    }
+    return {
+      status: "reconciled",
+      prNumber,
+      scope: "epic",
+      baseRefName,
+      prScope: effectiveEntry.pr_scope || null,
+      target: null,
+      milestoneId: null,
+      evidenceAction,
+    };
+  }
+
+  const distRes = publishTelemetry(
+    {
+      root,
+      repo,
+      epicId: entry?.epic_id ?? fallbackMeta.epicId ?? null,
+      slug: entry?.slug ?? fallbackMeta.slug ?? null,
+      phase: entry?.phase || fallbackMeta.phase || "build",
+      gate: "distributed",
+      tier: entry?.tier || fallbackMeta.tier || "standard",
+      target: entry?.target ?? fallbackMeta.target ?? null,
+      workItemId: entry?.work_item_id ?? fallbackMeta.workItemId ?? null,
+      issueNumber: targetIssue,
+      prNumber,
+      branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
+      artifactPath: entry?.artifact_path ?? fallbackMeta.artifactPath ?? null,
+      commitSha: prInfo.mergeCommit?.oid || prInfo.headRefOid || null,
+      approvalStatus: "merged",
+      timestamp: prInfo.mergedAt || new Date().toISOString(),
+      ...(summary !== null && summary !== undefined ? { distributedGate: summary } : {}),
+      noFlush: true,
+      queueOnError: false,
+    },
+    { ghRunner },
+  );
+  if (distRes.status !== "published") {
+    throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
+  }
+  if (prFile && fs.existsSync(prFile)) {
+    fs.unlinkSync(prFile);
+  }
+  return {
+    status: "reconciled",
+    prNumber,
+    scope: "main",
+    baseRefName,
+    prScope: effectiveEntry.pr_scope || null,
+    target: distRes.target,
+    milestoneId: distRes.record?.milestone_id || null,
+    evidenceAction: null,
+  };
+}
+
+/**
+ * Reconcile a `MERGED` PR under `.flush.lock` (`baseRefName` / `pr_scope`-aware) for `pr-listen.mjs`.
+ *
+ * @param {{
+ *   root?: string;
+ *   prNumber: number | string;
+ *   prInfo?: Record<string, any> | null;
+ *   repo?: string | null;
+ *   distributedSummary?: Record<string, any> | null;
+ *   canonicalIssue?: number | string | null;
+ *   epicId?: string | null;
+ *   slug?: string | null;
+ *   phase?: string | null;
+ *   target?: string | null;
+ *   workItemId?: string | null;
+ *   tier?: string | null;
+ *   branch?: string | null;
+ *   artifactPath?: string | null;
+ *   prScope?: string | null;
+ *   lockTtlMs?: number;
+ * }} options
+ * @param {{ ghRunner?: GhRunner }} [deps]
+ */
+export function reconcileMergedPr(options, { ghRunner = defaultGhRunner } = {}) {
+  const root = options.root || REPO_ROOT;
+  const prNumber = parseIssueRef(options.prNumber);
+  if (prNumber === null) {
+    throw new Error("reconcileMergedPr requires a valid positive integer prNumber");
+  }
+  const stateDirs = resolveSharedStateDirs(root);
+  const lock = acquireFlushLock(
+    stateDirs.flushLockPath,
+    options.lockTtlMs ?? DEFAULT_FLUSH_LOCK_TTL_MS,
+  );
+  if (!lock.acquired) {
+    return {
+      status: "locked",
+      reason: "flush_lock_active",
+      prNumber,
+      lockHolder: lock.lockHolder || null,
+    };
+  }
+  try {
+    const prFile = path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
+    const entry = fs.existsSync(prFile) ? JSON.parse(fs.readFileSync(prFile, "utf8")) : null;
+    const repo = options.repo || entry?.repo || resolveRepoSlug(root, null);
+    const prInfo = options.prInfo || fetchPrView({ repo, prNumber, root, ghRunner });
+    return reconcileMergedPrLocked(
+      {
+        root,
+        repo,
+        prNumber,
+        prInfo,
+        entry,
+        prFile,
+        distributedSummary: options.distributedSummary ?? null,
+        fallbackMeta: {
+          canonicalIssue: options.canonicalIssue ?? null,
+          epicId: options.epicId ?? null,
+          slug: options.slug ?? null,
+          phase: options.phase ?? null,
+          target: options.target ?? null,
+          workItemId: options.workItemId ?? null,
+          tier: options.tier ?? null,
+          branch: options.branch ?? null,
+          artifactPath: options.artifactPath ?? null,
+          prScope: options.prScope ?? null,
+        },
+      },
+      { ghRunner },
+    );
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * Reconcile an unmerged `CLOSED` PR under `.flush.lock`, removing pending-pr and unsent
+ * distributed queue items while preserving `local` telemetry (`pr-listen.mjs`).
+ *
+ * @param {{ root?: string; prNumber: number | string; lockTtlMs?: number }} options
+ */
+export function reconcileClosedPr(options) {
+  const root = options.root || REPO_ROOT;
+  const prNumber = parseIssueRef(options.prNumber);
+  if (prNumber === null) {
+    throw new Error("reconcileClosedPr requires a valid positive integer prNumber");
+  }
+  const stateDirs = resolveSharedStateDirs(root);
+  const lock = acquireFlushLock(
+    stateDirs.flushLockPath,
+    options.lockTtlMs ?? DEFAULT_FLUSH_LOCK_TTL_MS,
+  );
+  if (!lock.acquired) {
+    return {
+      status: "locked",
+      reason: "flush_lock_active",
+      prNumber,
+      lockHolder: lock.lockHolder || null,
+    };
+  }
+  try {
+    return reconcileClosedPrLocked({ stateDirs, prNumber });
+  } finally {
+    lock.release();
+  }
+}
+
 export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
   const root = options.root || REPO_ROOT;
   const opportunistic = Boolean(options.opportunistic);
@@ -1597,7 +1901,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       }
     }
 
-    // 2. Reconcile tracked pending PRs (MERGED -> publish distributed; CLOSED -> discard; OPEN -> keep)
+    // 2. Reconcile tracked pending PRs (MERGED -> baseRefName/pr_scope-aware; CLOSED -> discard distributed; OPEN -> keep)
     const closedPrNumbers = new Set();
     for (const prFile of listPendingPrFiles(stateDirs.pendingPrsDir)) {
       let entry;
@@ -1615,65 +1919,24 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
 
       try {
         const repo = entry.repo || resolveRepoSlug(root, options.repo || null);
-        const viewRes = ghRunner(
-          [
-            "pr",
-            "view",
-            String(prNum),
-            "--repo",
-            repo,
-            "--json",
-            "state,mergedAt,mergeCommit,headRefOid,url",
-          ],
-          { cwd: root },
-        );
-        if (viewRes.status !== 0) {
-          throw new Error(
-            `gh pr view #${prNum} failed: ${(viewRes.stderr || "").trim() || "unknown error"}`,
-          );
-        }
-        const prInfo = JSON.parse(viewRes.stdout || "{}");
+        const prInfo = fetchPrView({ repo, prNumber: prNum, root, ghRunner });
         const state = String(prInfo.state || "").toUpperCase();
 
         if (state === "MERGED") {
-          const targetIssue =
-            entry.canonical_target?.kind === "issue" ? entry.canonical_target.number : null;
-          const distRes = publishTelemetry(
-            {
-              root,
-              repo,
-              epicId: entry.epic_id ?? null,
-              slug: entry.slug ?? null,
-              phase: entry.phase || "build",
-              gate: "distributed",
-              tier: entry.tier || "standard",
-              target: entry.target ?? null,
-              workItemId: entry.work_item_id ?? null,
-              issueNumber: targetIssue,
-              prNumber: prNum,
-              branch: entry.head_branch ?? null,
-              artifactPath: entry.artifact_path ?? null,
-              commitSha: prInfo.mergeCommit?.oid || prInfo.headRefOid || null,
-              approvalStatus: "merged",
-              timestamp: prInfo.mergedAt || new Date().toISOString(),
-              noFlush: true,
-              queueOnError: false,
-            },
+          const rec = reconcileMergedPrLocked(
+            { root, repo, prNumber: prNum, prInfo, entry, prFile },
             { ghRunner },
           );
-          if (distRes.status === "published") {
-            fs.unlinkSync(prFile);
-            reconciledMerged.push({
-              prNumber: prNum,
-              target: distRes.target,
-              milestoneId: distRes.record?.milestone_id || null,
-            });
-          } else {
-            throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
-          }
+          reconciledMerged.push({
+            prNumber: prNum,
+            target: rec.target,
+            milestoneId: rec.milestoneId,
+            scope: rec.scope,
+            baseRefName: rec.baseRefName,
+          });
         } else if (state === "CLOSED") {
           closedPrNumbers.add(prNum);
-          fs.unlinkSync(prFile);
+          reconcileClosedPrLocked({ stateDirs, prNumber: prNum, prFile });
           reconciledClosed.push({ prNumber: prNum });
         }
       } catch (err) {
@@ -1692,7 +1955,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
         itemPrNum &&
         closedPrNumbers.has(Number(itemPrNum))
       ) {
-        fs.unlinkSync(fp);
+        if (fs.existsSync(fp)) fs.unlinkSync(fp);
         continue;
       }
 
@@ -1832,6 +2095,15 @@ export function getTelemetryQueueStatus(root = REPO_ROOT) {
  * @param {Record<string, any>} options
  * @param {{ ghRunner?: GhRunner }} [deps]
  */
+function resolveDistributedSummary(options, fallback = undefined) {
+  if (options.distributedGate !== undefined) return options.distributedGate;
+  if (options.distributedSummary !== undefined) return options.distributedSummary;
+  if (options.distributedSummaryPath) {
+    return loadJsonFileStrict(options.distributedSummaryPath, "distributed-summary");
+  }
+  return fallback;
+}
+
 export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   const root = options.root || REPO_ROOT;
   const phase = options.phase;
@@ -1927,6 +2199,7 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
     number: 1,
   };
 
+  const distributedGateSummary = resolveDistributedSummary(options);
   const record = {
     schema_version: config.schema_version,
     milestone_id: milestoneId,
@@ -1975,6 +2248,10 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
       gate,
       timestamp: nowIso,
     },
+    ...(distributedGateSummary !== undefined &&
+    (gate === "distributed" || distributedGateSummary === null)
+      ? { distributed_gate: distributedGateSummary }
+      : {}),
   };
 
   const schemaCheck = validateTelemetryRecord(record);
@@ -2160,6 +2437,11 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
     : Array.isArray(fileData.proofRefs)
       ? fileData.proofRefs.map(String)
       : [];
+  const distributedSummary =
+    resolveDistributedSummary(
+      options,
+      fileData.distributedSummary ?? fileData.distributed_gate ?? null,
+    ) ?? null;
 
   const payload = {
     canonicalIssue,
@@ -2169,6 +2451,7 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
     lensSummary,
     deferredItems,
     proofRefs,
+    ...(distributedSummary ? { distributedSummary } : {}),
   };
 
   const body = renderEvidenceComment(payload);
@@ -2207,22 +2490,38 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
 
   // Register/update tracked open PR in shared .loop-studio/pending-prs/
   const prTrackerPath = path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
-  writeJsonAtomic(prTrackerPath, {
-    pr_number: prNumber,
-    repo,
-    head_branch: headBranch,
-    canonical_target: canonicalIssue
-      ? { kind: "issue", number: canonicalIssue }
-      : { kind: "pr", number: prNumber },
-    epic_id: options.epicId ?? fileData.epicId ?? null,
-    slug: options.slug ?? fileData.slug ?? null,
-    phase: options.phase || fileData.phase || "build",
-    target: options.target ?? fileData.target ?? null,
-    work_item_id: workItemId,
-    tier: options.tier || fileData.tier || "standard",
-    artifact_path: options.artifactPath ?? fileData.artifactPath ?? null,
-    updated_at: new Date().toISOString(),
-  });
+  if (!options.skipPendingPrWrite) {
+    let existingTracker = {};
+    if (fs.existsSync(prTrackerPath)) {
+      try {
+        existingTracker = JSON.parse(fs.readFileSync(prTrackerPath, "utf8")) || {};
+      } catch {
+        existingTracker = {};
+      }
+    }
+    const prScope = options.prScope ?? fileData.prScope ?? existingTracker.pr_scope ?? null;
+    const baseBranch =
+      options.baseBranch ?? fileData.baseBranch ?? existingTracker.base_branch ?? null;
+    writeJsonAtomic(prTrackerPath, {
+      pr_number: prNumber,
+      repo,
+      head_branch: headBranch,
+      ...(baseBranch ? { base_branch: baseBranch } : {}),
+      ...(prScope ? { pr_scope: prScope } : {}),
+      ...(distributedSummary ? { distributed_summary: distributedSummary } : {}),
+      canonical_target: canonicalIssue
+        ? { kind: "issue", number: canonicalIssue }
+        : { kind: "pr", number: prNumber },
+      epic_id: options.epicId ?? fileData.epicId ?? null,
+      slug: options.slug ?? fileData.slug ?? null,
+      phase: options.phase || fileData.phase || "build",
+      target: options.target ?? fileData.target ?? null,
+      work_item_id: workItemId,
+      tier: options.tier || fileData.tier || "standard",
+      artifact_path: options.artifactPath ?? fileData.artifactPath ?? null,
+      updated_at: new Date().toISOString(),
+    });
+  }
 
   // For ticketless runs (no linked canonical Issue), bind symbolic branch:* / wi:* keys to this PR
   if (!canonicalIssue) {
@@ -2352,8 +2651,8 @@ function printHelp() {
     [
       "Usage:",
       "  node harness/scripts/ticket-telemetry.mjs file-issue --kind <epic|work-item> --artifact <docs/sdlc/...> --key <epic:id|wi:id> --title <text> [--wi <WI-id>] [--body <text> | --body-file <path>] [--label <l>...] [--repo <owner/name>] [--queue-only] [--force] [--no-flush] [--dry-run]",
-      "  node harness/scripts/ticket-telemetry.mjs publish --phase <p> --gate <local|distributed> --tier <t> [--epic <id>] [--slug <s>] [--target <t>] [--wi <id>] [--issue <num>] [--pr <num>] [--target-key <key>] [--branch <name>] [--artifact <path>] [--commit <sha>] [--rev <rev>] [--tool <name>] [--session-model <m>] [--reviewer-model <m>...] [--lens <id>...] [--rounds <n>] [--jev-result <path>] [--route-result <path>] [--guard-results <path>...] [--checks-json <path>] [--deferred <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
-      "  node harness/scripts/ticket-telemetry.mjs evidence --pr <num> [--canonical-issue <num>] [--branch <name>] [--wi <id>] [--epic <id>] [--slug <s>] [--phase <p>] [--target <t>] [--tier <t>] [--artifact <path>] [--evidence-json <path>] [--ac <AC-ID=verification>...] [--check <text>...] [--guard <text>...] [--checks-json <path>] [--guard-results <path>...] [--lens-summary <text>] [--deferred <text>...] [--proof <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs publish --phase <p> --gate <local|distributed> --tier <t> [--epic <id>] [--slug <s>] [--target <t>] [--wi <id>] [--issue <num>] [--pr <num>] [--target-key <key>] [--branch <name>] [--artifact <path>] [--commit <sha>] [--rev <rev>] [--tool <name>] [--session-model <m>] [--reviewer-model <m>...] [--lens <id>...] [--rounds <n>] [--jev-result <path>] [--route-result <path>] [--guard-results <path>...] [--checks-json <path>] [--distributed-summary <path>] [--deferred <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs evidence --pr <num> [--canonical-issue <num>] [--branch <name>] [--wi <id>] [--epic <id>] [--slug <s>] [--phase <p>] [--target <t>] [--tier <t>] [--artifact <path>] [--evidence-json <path>] [--distributed-summary <path>] [--ac <AC-ID=verification>...] [--check <text>...] [--guard <text>...] [--checks-json <path>] [--guard-results <path>...] [--lens-summary <text>] [--deferred <text>...] [--proof <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
       "  node harness/scripts/ticket-telemetry.mjs flush [--repo <owner/name>]",
     ].join("\n"),
   );
@@ -2417,6 +2716,7 @@ if (isMain) {
         routeResultPath: args["route-result"] || null,
         guardResultPaths: args["guard-results"],
         checksJsonPath: args["checks-json"] || null,
+        distributedSummaryPath: args["distributed-summary"] || null,
         deferredItems: args.deferred,
         durationMs: parseOptionalNonNegNumber(args["duration-ms"], "duration-ms"),
         inputTokens: parseOptionalNonNegNumber(args["input-tokens"], "input-tokens"),
@@ -2439,6 +2739,7 @@ if (isMain) {
         tier: args.tier || null,
         artifactPath: args.artifact || null,
         evidenceJsonPath: args["evidence-json"] || null,
+        distributedSummaryPath: args["distributed-summary"] || null,
         acVerifications: args.ac.length > 0 ? args.ac.map(parseAcFlag) : undefined,
         deterministicChecks: args.check.length > 0 ? args.check : undefined,
         guardOutcomes: args.guard.length > 0 ? args.guard : undefined,

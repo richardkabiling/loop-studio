@@ -269,6 +269,64 @@ const THREE_STATE_STRING_ARRAY = {
   anyOf: [{ type: "array", items: { type: "string" } }, { const: "n/a" }, { type: "null" }],
 };
 
+const DISPOSITION_COUNTS_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["fix", "verify", "escalate", "defer", "drop"],
+  properties: {
+    fix: { type: "integer", minimum: 0 },
+    verify: { type: "integer", minimum: 0 },
+    escalate: { type: "integer", minimum: 0 },
+    defer: { type: "integer", minimum: 0 },
+    drop: { type: "integer", minimum: 0 },
+  },
+};
+
+const DISTRIBUTED_GATE_SCHEMA = {
+  anyOf: [
+    { type: "null" },
+    {
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "findings_collected",
+        "dispositions",
+        "cycles_used",
+        "open_items",
+        "deferred_items",
+        "exit_reason",
+      ],
+      properties: {
+        findings_collected: { type: "integer", minimum: 0 },
+        dispositions: DISPOSITION_COUNTS_SCHEMA,
+        cycles_used: {
+          type: "object",
+          additionalProperties: false,
+          required: ["ci_retries", "review_cycles", "total_pushes"],
+          properties: {
+            ci_retries: { type: "integer", minimum: 0 },
+            review_cycles: { type: "integer", minimum: 0 },
+            total_pushes: { type: "integer", minimum: 0 },
+          },
+        },
+        open_items: {
+          anyOf: [
+            { type: "integer", minimum: 0 },
+            { type: "array", items: { type: "string" } },
+          ],
+        },
+        deferred_items: {
+          anyOf: [
+            { type: "integer", minimum: 0 },
+            { type: "array", items: { type: "string" } },
+          ],
+        },
+        exit_reason: { anyOf: [{ type: "string", minLength: 1 }, { type: "null" }] },
+      },
+    },
+  ],
+};
+
 const GUARD_OUTCOME_SCHEMA = {
   anyOf: [
     { const: "n/a" },
@@ -421,22 +479,7 @@ export const TELEMETRY_SCHEMA_V1 = {
             warnings: THREE_STATE_INT,
             fallback_reason: THREE_STATE_STRING,
             dispositions: {
-              anyOf: [
-                { const: "n/a" },
-                { type: "null" },
-                {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["fix", "verify", "escalate", "defer", "drop"],
-                  properties: {
-                    fix: { type: "integer", minimum: 0 },
-                    verify: { type: "integer", minimum: 0 },
-                    escalate: { type: "integer", minimum: 0 },
-                    defer: { type: "integer", minimum: 0 },
-                    drop: { type: "integer", minimum: 0 },
-                  },
-                },
-              ],
+              anyOf: [{ const: "n/a" }, { type: "null" }, DISPOSITION_COUNTS_SCHEMA],
             },
             unavailable_reason: THREE_STATE_STRING,
           },
@@ -483,6 +526,7 @@ export const TELEMETRY_SCHEMA_V1 = {
         timestamp: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
       },
     },
+    distributed_gate: DISTRIBUTED_GATE_SCHEMA,
   },
 };
 

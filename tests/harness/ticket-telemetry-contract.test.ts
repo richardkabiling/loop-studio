@@ -237,6 +237,44 @@ describe("telemetry-hygiene & JSON v1 schema contract (AC-010, AC-011)", () => {
     };
 
     expect(validateTelemetryRecord(valid)).toEqual({ ok: true, errors: [] });
+    expect(validateTelemetryRecord({ ...valid, distributed_gate: null })).toEqual({
+      ok: true,
+      errors: [],
+    });
+    const distGate = {
+      findings_collected: 3,
+      dispositions: { fix: 2, verify: 0, escalate: 0, defer: 1, drop: 0 },
+      cycles_used: { ci_retries: 1, review_cycles: 1, total_pushes: 2 },
+      open_items: 0,
+      deferred_items: 1,
+      exit_reason: "merged",
+    };
+    expect(
+      validateTelemetryRecord({ ...valid, gate: "distributed", distributed_gate: distGate }),
+    ).toEqual({ ok: true, errors: [] });
+    expect(
+      validateTelemetryRecord({
+        ...valid,
+        distributed_gate: { ...distGate, extra_field: true },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateTelemetryRecord({
+        ...valid,
+        distributed_gate: { findings_collected: 1 },
+      }).ok,
+    ).toBe(false);
+
+    const distHygiene = scanPayloadForHygiene({
+      ...valid,
+      distributed_gate: {
+        ...distGate,
+        exit_reason: `leaked ${["ghp", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].join("_")}`,
+      },
+    });
+    expect(distHygiene.ok).toBe(false);
+    expect(distHygiene.exitCode).toBe(HYGIENE_EXIT_CODE);
+
     expect(validateTelemetryRecord({ ...valid, schema_version: "2.0", milestone_id: "" }).ok).toBe(
       false,
     );
@@ -699,5 +737,115 @@ describe("ticket-telemetry config, routing, ingestion, publish & evidence (AC-00
     );
     expect(goodEv.status).toBe(0);
     expect(JSON.parse(goodEv.stdout).body).toContain(PR_EVIDENCE_MARKER);
+  });
+
+  it("supports optional distributed_gate summary on publish and ### Distributed Gate Listening on evidence within 24,576-byte cap", () => {
+    const tmp = makeTempRepo();
+    const { runner, commentsByIssue } = createStubGhRunner();
+    const summaryPath = writeJson(tmp, "dist-summary.json", {
+      findings_collected: 4,
+      dispositions: { fix: 2, verify: 1, escalate: 0, defer: 1, drop: 0 },
+      cycles_used: { ci_retries: 1, review_cycles: 1, total_pushes: 2 },
+      open_items: 0,
+      deferred_items: 1,
+      exit_reason: "merged",
+    });
+
+    const pub = publishTelemetry(
+      {
+        root: tmp,
+        phase: "build",
+        gate: "distributed",
+        tier: "standard",
+        issueNumber: 4,
+        prNumber: 88,
+        commitSha: "deadbeef",
+        distributedSummaryPath: summaryPath,
+      },
+      { ghRunner: runner },
+    );
+    expect(pub.status).toBe("published");
+    expect(pub.record?.distributed_gate).toEqual({
+      findings_collected: 4,
+      dispositions: { fix: 2, verify: 1, escalate: 0, defer: 1, drop: 0 },
+      cycles_used: { ci_retries: 1, review_cycles: 1, total_pushes: 2 },
+      open_items: 0,
+      deferred_items: 1,
+      exit_reason: "merged",
+    });
+    expect(commentsByIssue.get(4)?.[0]?.body).toContain("Distributed Gate");
+
+    const ev = publishEvidence(
+      {
+        root: tmp,
+        prNumber: 88,
+        canonicalIssue: 4,
+        distributedSummaryPath: summaryPath,
+      },
+      { ghRunner: runner },
+    );
+    expect(ev.status).toBe("published");
+    expect(ev.body).toContain(PR_EVIDENCE_MARKER);
+    expect(ev.body).toContain("### Distributed Gate Listening");
+    expect(ev.body).toContain("merged");
+    expect(ev.body).not.toContain("<!-- loop-studio:telemetry");
+
+    // Oversized distributed summary fails closed with exit code 3
+    const oversized = publishEvidence(
+      {
+        root: tmp,
+        prNumber: 88,
+        distributedSummary: {
+          findings_collected: 1,
+          dispositions: { fix: 0, verify: 0, escalate: 0, defer: 1, drop: 0 },
+          cycles_used: { ci_retries: 0, review_cycles: 0, total_pushes: 0 },
+          open_items: 0,
+          deferred_items: ["x".repeat(25000)],
+          exit_reason: "merged",
+        },
+      },
+      { ghRunner: runner },
+    );
+    expect(oversized.status).toBe("hygiene_blocked");
+    expect(oversized.exitCode).toBe(HYGIENE_EXIT_CODE);
+
+    // CLI --distributed-summary works for both publish and evidence
+    const cliPub = spawnSync(
+      process.execPath,
+      [
+        "harness/scripts/ticket-telemetry.mjs",
+        "publish",
+        "--phase",
+        "build",
+        "--gate",
+        "distributed",
+        "--tier",
+        "standard",
+        "--pr",
+        "88",
+        "--distributed-summary",
+        summaryPath,
+        "--dry-run",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(cliPub.status).toBe(0);
+    expect(JSON.parse(cliPub.stdout).record.distributed_gate.exit_reason).toBe("merged");
+
+    const cliEv = spawnSync(
+      process.execPath,
+      [
+        "harness/scripts/ticket-telemetry.mjs",
+        "evidence",
+        "--pr",
+        "88",
+        "--distributed-summary",
+        summaryPath,
+        "--dry-run",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(cliEv.status).toBe(0);
+    expect(JSON.parse(cliEv.stdout).body).toContain("### Distributed Gate Listening");
   });
 });
