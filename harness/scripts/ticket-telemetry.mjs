@@ -1572,6 +1572,11 @@ function reconcileMergedPrLocked(
         },
         { ghRunner },
       );
+      if (evRes.status !== "published") {
+        throw new Error(
+          `Distributed evidence publish returned status '${evRes.status}'${evRes.error ? `: ${evRes.error}` : ""}`,
+        );
+      }
       evidenceAction = evRes.action || evRes.status;
     }
     if (prFile && fs.existsSync(prFile)) {

@@ -744,7 +744,42 @@ describe("worktree-safe queue, file-issue, flush, PR reconciliation & doctor sta
     expect(afterCloseFlush.flushed.length).toBe(1);
     expect(mock.state.comments.get(9)?.[0]?.body).toContain('"gate": "local"');
 
-    // 6. Direct reconciliation entrypoints respect active .flush.lock
+    // 6. Direct reconciliation preserves pending-pr tracker if epic/* evidence publish fails
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 87,
+        canonicalIssue: 10,
+        phase: "build",
+        tier: "standard",
+        noFlush: true,
+      },
+      { ghRunner: mock.runner },
+    );
+    mock.state.prs.set(87, { state: "MERGED", baseRefName: "epic/003-demo" });
+    mock.state.failIssues?.add(87);
+    expect(() =>
+      reconcileMergedPr(
+        {
+          root: repo,
+          prNumber: 87,
+          prInfo: { state: "MERGED", baseRefName: "epic/003-demo" },
+          distributedSummary: {
+            findings_collected: 1,
+            dispositions: { fix: 1, verify: 0, escalate: 0, defer: 0, drop: 0 },
+            cycles_used: { ci_retries: 0, review_cycles: 1, total_pushes: 1 },
+            open_items: 0,
+            deferred_items: 0,
+            exit_reason: "merged",
+          },
+        },
+        { ghRunner: mock.runner },
+      ),
+    ).toThrow(/Distributed evidence publish returned status/);
+    expect(fs.existsSync(path.join(stateDirs.pendingPrsDir, "pr-87.json"))).toBe(true);
+    mock.state.failIssues?.delete(87);
+
+    // 7. Direct reconciliation entrypoints respect active .flush.lock
     fs.mkdirSync(stateDirs.queueDir, { recursive: true });
     fs.writeFileSync(
       stateDirs.flushLockPath,
