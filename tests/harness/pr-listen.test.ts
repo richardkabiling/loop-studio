@@ -694,6 +694,12 @@ describe("pr-listen mark-addressed & reply guards (AC-003, AC-005, AC-006, AC-00
     );
     expect(r1.status).toBe("replied");
     expect(r1.reply_id).toBe("501");
+    // GraphQL reply must use -f (raw-field), never -F (prevents @file local expansion)
+    const mutationCall = calls.find((a) =>
+      a.some((x) => x.includes("addPullRequestReviewThreadReply")),
+    );
+    expect(mutationCall).toBeDefined();
+    expect(mutationCall?.includes("-F")).toBe(false);
 
     // 3. Retry -> idempotent from local state (zero gh calls)
     const beforeCalls = calls.length;

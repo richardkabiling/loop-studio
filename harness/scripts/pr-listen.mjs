@@ -426,9 +426,9 @@ function fetchPrSnapshot({ repo, prNumber, root, ghRunner }) {
       "graphql",
       "-f",
       `query=${REVIEW_THREADS_QUERY}`,
-      "-F",
+      "-f",
       `owner=${owner}`,
-      "-F",
+      "-f",
       `repo=${name}`,
       "-F",
       `number=${prNumber}`,
@@ -748,12 +748,26 @@ export async function listenPr(
         },
         { ghRunner },
       );
+      if (rec?.status === "locked") {
+        return {
+          status: "reconciliation_locked",
+          pr_number: prNumber,
+          repo,
+          scope: null,
+          base_ref: pr.baseRefName || null,
+          merged_at: pr.mergedAt || null,
+          merge_commit: pr.mergeCommit?.oid || pr.headRefOid || null,
+          reconciliation: rec,
+          distributed_gate: distributedSummary,
+          resume_command: `node harness/scripts/pr-listen.mjs listen --pr ${prNumber}`,
+        };
+      }
       withPrStateLock(root, prNumber, () => ({ removeState: true, value: true }), { now });
       return {
         status: "merged",
         pr_number: prNumber,
         repo,
-        scope: rec.scope,
+        scope: rec.scope ?? null,
         base_ref: pr.baseRefName || null,
         merged_at: pr.mergedAt || null,
         merge_commit: pr.mergeCommit?.oid || pr.headRefOid || null,
@@ -765,6 +779,16 @@ export async function listenPr(
     // 2. closed (immediate) — release pr-<N>.lock BEFORE calling ticket-telemetry.mjs
     if (pr.state === "CLOSED") {
       const rec = reconcileClosedPr({ root, prNumber });
+      if (rec?.status === "locked") {
+        return {
+          status: "reconciliation_locked",
+          pr_number: prNumber,
+          repo,
+          base_ref: pr.baseRefName || null,
+          reconciliation: rec,
+          resume_command: `node harness/scripts/pr-listen.mjs listen --pr ${prNumber}`,
+        };
+      }
       withPrStateLock(root, prNumber, () => ({ removeState: true, value: true }), { now });
       return {
         status: "closed",
@@ -1237,7 +1261,7 @@ export function replyToPrItem(
   let existingRemoteReplyId = null;
   if (threadId) {
     const checkRes = ghRunner(
-      ["api", "graphql", "-f", `query=${THREAD_COMMENTS_QUERY}`, "-F", `id=${threadId}`],
+      ["api", "graphql", "-f", `query=${THREAD_COMMENTS_QUERY}`, "-f", `id=${threadId}`],
       { cwd: root },
     );
     if (checkRes.status === 0) {
@@ -1302,9 +1326,9 @@ export function replyToPrItem(
         "graphql",
         "-f",
         `query=${ADD_THREAD_REPLY_MUTATION}`,
-        "-F",
+        "-f",
         `threadId=${threadId}`,
-        "-F",
+        "-f",
         `body=${fullBody}`,
       ],
       { cwd: root },
