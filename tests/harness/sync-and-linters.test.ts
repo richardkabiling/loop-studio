@@ -212,7 +212,44 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
       expect(content).toContain("telemetry:publish");
       expect(content).toContain("telemetry:evidence");
       expect(content).toContain("telemetry:flush");
+      expect(content).toContain("pr-listen.mjs");
+      expect(content).toContain("## 1. Frontier Exploration");
+      expect(content).toContain("## 2. Authoring");
     }
+    expect(fs.readFileSync(".agents/skills/loop/SKILL.md", "utf8")).toContain(
+      ".loop-studio/pr-listener/",
+    );
+
+    // loop.yaml canonical frontier_exploration spine, GRAPES catalog, and gates.distributed caps (Epic 003 WI-6)
+    expect(loop.frontier_exploration?.mnemonic).toBe("GRAPES");
+    expect(Object.keys(loop.frontier_exploration?.activities || {}).sort()).toEqual([
+      "assess",
+      "explore",
+      "grill",
+      "prototype",
+      "research",
+      "scout",
+    ]);
+    expect(loop.frontier_exploration?.activities?.prototype?.ephemeral_in_non_build).toBe(true);
+    for (const phaseName of ["intent", "design", "plan", "build", "improve"]) {
+      const stepKeys = Object.keys(loop.phases[phaseName].steps);
+      expect(stepKeys).toEqual([
+        "frontier_exploration",
+        "authoring",
+        "local_gate",
+        "distributed_gate",
+      ]);
+    }
+    for (const fastTier of ["routine", "expedited", "emergency"]) {
+      expect(loop.change_tiers[fastTier].frontier_exploration_override).toBe("optional");
+      expect(loop.change_tiers[fastTier].grill_override).toBeUndefined();
+    }
+    expect(loop.gates.distributed).toMatchObject({
+      ci: { fix_attempts_per_check: 2, stop_on_repeat_failure: 2 },
+      pr_review: { human_controlled: true, max_autonomous_cycles: 2, stop_on_repeat_failure: 2 },
+      max_total_fix_pushes: 3,
+      listen: { max_wait_seconds: 900, poll_interval_seconds: 30, settle_grace_seconds: 45 },
+    });
   });
 
   it("allows local .env when gitignored but blocks unignored .env files", () => {
@@ -223,6 +260,36 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
 
       fs.writeFileSync(path.join(tmp, ".gitignore"), ".env\n.env.*\n");
       expect(lintSecrets(tmp).errors).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("validates LOOP.html npm run citations against package.json while honoring --if-present", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-docs-truth-"));
+    try {
+      fs.writeFileSync(
+        path.join(tmp, "package.json"),
+        JSON.stringify({ scripts: { "check:tier0": "echo ok", "test:tier1": "echo ok" } }),
+      );
+      fs.writeFileSync(
+        path.join(tmp, "LOOP.html"),
+        [
+          "<code>npm run check:tier0</code>",
+          "<code>npm run test:evals --if-present</code>",
+          "<code>npm --if-present run test:e2e</code>",
+        ].join("\n"),
+      );
+      expect(lintDocsTruth(tmp).errors).toEqual([]);
+
+      fs.writeFileSync(
+        path.join(tmp, "LOOP.html"),
+        ["<code>npm run check:tier0</code>", "<code>npm run missing:script</code>"].join("\n"),
+      );
+      const res = lintDocsTruth(tmp);
+      expect(res.errors.some((e) => e.includes("LOOP.html") && e.includes("missing:script"))).toBe(
+        true,
+      );
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

@@ -1,0 +1,188 @@
+{
+  "epic_id": "003",
+  "slug": "frontier-authoring-loop",
+  "github_epic": "#11",
+  "branch_mode": "epic",
+  "epic_branch": "epic/11-frontier-authoring-loop",
+  "work_items": [
+    {
+      "id": "WI-1",
+      "title": "Rubric Terminology Alignment (triage.yaml, axis-resolution.yaml)",
+      "target": "harness-rubrics",
+      "github_issue": "#18",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-001", "AC-002", "AC-003", "AC-009"],
+      "owned_paths": ["lenses/triage.yaml", "lenses/axis-resolution.yaml"],
+      "tasks": [
+        "Update dispositions[].action prose in lenses/triage.yaml (fix, verify, escalate, drop) to align with Frontier Exploration (GRAPES), Authoring, symmetric local/distributed gate semantics, and the human PR review non-drop invariant (cross-referencing ADR-002) while freezing disposition keys and routing_rules",
+        "Refine purpose and values[].description prose in lenses/axis-resolution.yaml (fix_here, verify_or_spike, escalate_upstream) while freezing all axis IDs and value keys",
+        "Verify schema compliance, zero-orphan integrity, and unchanged deterministic routing via npm run lint:rubrics, npm run lint:secrets, and npx vitest run tests/harness"
+      ],
+      "verify_command": "npm run lint:rubrics && npm run lint:secrets && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-2",
+      "title": "Additive Telemetry v1 distributed_gate Schema, PR Evidence Summary & baseRefName-Aware Reconciliation",
+      "target": "harness-runtime",
+      "github_issue": "#19",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-005", "AC-007", "AC-008", "AC-009", "AC-010"],
+      "owned_paths": [
+        "harness/scripts/telemetry-hygiene.mjs",
+        "harness/scripts/ticket-telemetry.mjs",
+        "tests/harness/ticket-telemetry-contract.test.ts",
+        "tests/harness/ticket-telemetry-queue.test.ts"
+      ],
+      "tasks": [
+        "Extend TELEMETRY_SCHEMA_V1 in harness/scripts/telemetry-hygiene.mjs additively with optional nullable distributed_gate (findings_collected, dispositions, cycles_used, open_items, deferred_items, exit_reason) while preserving schema_version 1.0 compatibility and fail-closed exit-3 hygiene",
+        "Extend harness/scripts/ticket-telemetry.mjs evidence with optional --distributed-summary to render ### Distributed Gate Listening inside managed pr-evidence v1 within byte caps, and support optional distributed_gate on gate: distributed publish payloads",
+        "Update ticket-telemetry.mjs flush (and export clean reconciliation entrypoints for pr-listen.mjs) to inspect baseRefName and optional pr_scope so epic/* merges update evidence without closing tickets or emitting main-landed distributed milestones, main merges emit gate: distributed, and unmerged CLOSED PRs clean up distributed tracking while preserving local telemetry",
+        "Extend tests/harness/ticket-telemetry-contract.test.ts and tests/harness/ticket-telemetry-queue.test.ts covering backward-compatible schema v1 validation, pr-evidence rendering, and main vs epic/* MERGED and CLOSED reconciliation"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-3",
+      "title": "Shared Gate-to-Frontier frontier_plan Projection & Provenance Pass-Through",
+      "target": "harness-runtime",
+      "github_issue": "#20",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-002", "AC-003", "AC-005", "AC-006", "AC-009", "AC-010"],
+      "owned_paths": [
+        "harness/scripts/lens-assemble.mjs",
+        "harness/scripts/jev-triage.mjs",
+        "tests/harness/rubrics-and-lens.test.ts",
+        "tests/harness/jev-triage.test.ts"
+      ],
+      "tasks": [
+        "Extend harness/scripts/jev-triage.mjs to preserve optional additive provenance fields (source_gate, source_kind, actor_type, external_id, updated_at, thread_id) through dedupe and triage outputs",
+        "Extend harness/scripts/lens-assemble.mjs route to emit orthogonal frontier_plan (authoring_items, autonomous_exploration_items, human_escalation_items, non_blocking_items, distributed_batch_verdict) alongside existing outputs and deterministically promote drop on distributed review_comment/review_summary findings to escalate",
+        "Extend tests/harness/rubrics-and-lens.test.ts and tests/harness/jev-triage.test.ts covering frontier_plan projection, distributed_batch_verdict outcomes, external PR comment drop -> escalate promotion, and provenance pass-through"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-4",
+      "title": "Deterministic Human-Authority Shell Guards & LOOP.html Script Truth Check",
+      "target": "harness-runtime",
+      "github_issue": "#21",
+      "wave": 1,
+      "depends_on": [],
+      "ac_ids": ["AC-007", "AC-009", "AC-010"],
+      "owned_paths": [
+        "harness/guards/policy.mjs",
+        "harness/guards/hook-adapter.mjs",
+        "harness/scripts/lint-docs-truth.mjs",
+        "tests/harness/guards.test.ts",
+        "tests/harness/sync-and-linters.test.ts"
+      ],
+      "tasks": [
+        "Extend harness/guards/policy.mjs checkShellCommand to fail-closed deny gh pr merge, gh pr review --approve/-a, and gh api resolveReviewThread while preserving four-tool hook-adapter.mjs conventions including agy exit-0 JSON deny",
+        "Extend harness/scripts/lint-docs-truth.mjs to validate npm run <script> citations in LOOP.html against package.json while honoring npm --if-present invocations",
+        "Extend tests/harness/guards.test.ts and tests/harness/sync-and-linters.test.ts covering human-authority shell denies across adapters, permitted gh read/create/reply invocations, and LOOP.html script truth checking"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-5",
+      "title": "Bounded PR Listener CLI (pr-listen.mjs) & doctor.mjs Active Listener Surfacing",
+      "target": "harness-runtime",
+      "github_issue": "#22",
+      "wave": 2,
+      "depends_on": ["WI-2", "WI-3"],
+      "ac_ids": ["AC-003", "AC-004", "AC-005", "AC-006", "AC-007", "AC-008", "AC-009", "AC-010"],
+      "owned_paths": [
+        "harness/scripts/pr-listen.mjs",
+        "harness/scripts/doctor.mjs",
+        "tests/harness/pr-listen.test.ts"
+      ],
+      "tasks": [
+        "Implement harness/scripts/pr-listen.mjs managing git-common-dir .loop-studio/pr-listener/pr-<N>.json with atomic locked writes and stale-lock recovery, loading loop.yaml gates.distributed with built-in ADR-002 fallback defaults and injectable ghRunner and clock/sleep adapters",
+        "Implement listen subcommand with self-comment filtering, (item_id, updated_at) addressed tracking, immediate exit on merged/closed/external PR comments, CI sibling-check settling, settle_grace_seconds + ready_to_merge continuation, branch-target-aware merge/close reconciliation delegated to ticket-telemetry.mjs, and graceful timeout/offline/rate-limit exit 0 with resume metadata",
+        "Implement mark-addressed (fail-closed exit 2 refusing drop on review comments, zero-cycle drop/defer-only continuation, per-commit push idempotency via recorded_push_commits[], cycle and repeat hard-stop evaluation) and reply (item-keyed marker, telemetry-hygiene.mjs exit 3, retry idempotency, zero resolveReviewThread mutations)",
+        "Extend harness/scripts/doctor.mjs with informational non-blocking reporting of active .loop-studio/pr-listener/pr-*.json entries",
+        "Add Tier 1 Vitest suite tests/harness/pr-listen.test.ts using fake ghRunner and virtual clock covering all listen/mark-addressed/reply contracts, reconciliation paths, and doctor.mjs output"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-6",
+      "title": "Canonical loop.yaml Spine, AGENTS.md, loop* Skills, loop-receipt.md & Four-Tool Sync",
+      "target": "harness-agents",
+      "github_issue": "#23",
+      "wave": 3,
+      "depends_on": ["WI-1", "WI-4", "WI-5"],
+      "ac_ids": [
+        "AC-001",
+        "AC-002",
+        "AC-003",
+        "AC-004",
+        "AC-005",
+        "AC-006",
+        "AC-007",
+        "AC-008",
+        "AC-009",
+        "AC-010"
+      ],
+      "owned_paths": [
+        "loop.yaml",
+        "AGENTS.md",
+        ".agents/skills/loop/SKILL.md",
+        ".agents/skills/loop-intent/SKILL.md",
+        ".agents/skills/loop-design/SKILL.md",
+        ".agents/skills/loop-plan/SKILL.md",
+        ".agents/skills/loop-build/SKILL.md",
+        ".agents/skills/loop-improve/SKILL.md",
+        "harness/templates/loop-receipt.md",
+        "tests/harness/sync-and-linters.test.ts",
+        ".agents/hooks.json",
+        ".claude/**",
+        ".cursor/**",
+        ".codex/**",
+        "harness/generated/**"
+      ],
+      "tasks": [
+        "Update loop.yaml with clean canonical step rename (frontier_exploration, authoring, local_gate, distributed_gate), frontier_exploration_override on fast tiers, top-level frontier_exploration (GRAPES + ephemeral non-build prototype boundary), gates.distributed listen and cycle caps, and reasoning tier purpose",
+        "Concisely update AGENTS.md (<24 KB) for the 4-step spine, GRAPES orthogonal frontier, symmetric gate routing, post-publish listening and standing push authority with four-tool --timeout parity, pr-listen.mjs command row, and human-authority Hard Safety Boundaries",
+        "Update .agents/skills/loop/SKILL.md (surfacing .loop-studio/pr-listener/ statuses and timeout/paused/hard-stopped routing) and all five phase skills (<16 KB each) with uniform Frontier Exploration, Authoring, Local Gate, and Distributed Gate protocols",
+        "Update harness/templates/loop-receipt.md with optional Distributed Gate subsection distinguishing ready-to-merge (timeout) vs pending (timeout)",
+        "Run npm run harness:sync and npm run harness:check for zero four-tool drift and extend tests/harness/sync-and-linters.test.ts covering loop.yaml schema and phase skill pr-listen.mjs/telemetry citations"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-7",
+      "title": "Pull Request Template Distributed-Gate Evidence & Human-Authority Cues",
+      "target": "repo-infra",
+      "github_issue": "#24",
+      "wave": 3,
+      "depends_on": ["WI-5"],
+      "ac_ids": ["AC-007", "AC-009", "AC-010"],
+      "owned_paths": [".github/pull_request_template.md"],
+      "tasks": [
+        "Update .github/pull_request_template.md with concise Distributed Gate review-evidence cues (pr-evidence v1, pr-listen.mjs listen, optional factual thread replies) and human-authority merge/approval/thread-resolution reminders while preserving Epic 001/002 linking conventions",
+        "Confirm .github/workflows/ci.yml, package.json, issue templates, .githooks/, .gitignore, biome.json, and scripts/setup-github.sh remain unchanged and compliant"
+      ],
+      "verify_command": "npm run check:tier0 && npx vitest run tests/harness"
+    },
+    {
+      "id": "WI-8",
+      "title": "LOOP.html Frontier Exploration, GRAPES, Symmetric Gate Loop-Back & Accessibility Updates",
+      "target": "harness-docs",
+      "github_issue": "#25",
+      "wave": 4,
+      "depends_on": ["WI-6", "WI-7"],
+      "ac_ids": ["AC-001", "AC-002", "AC-003", "AC-004", "AC-009", "AC-010"],
+      "owned_paths": ["LOOP.html"],
+      "tasks": [
+        "Update standalone offline LOOP.html across Sections 01-05 and 07 for Frontier Exploration -> Authoring -> Local Gate -> Distributed Gate, GRAPES strip with ephemeral Prototype boundary, symmetric gate feedback, bounded post-publish listening and recovery mapping, pr-listen.mjs command cards, and pre-existing factual drift sync against loop.yaml",
+        "Strengthen offline accessibility and print/responsive usability (updated aria-label and tierDescriptions, darkened --ink-faint >= 4.5:1 WCAG AA contrast, command-specific copy aria-label + aria-live=polite + file:// text-selection fallback, keyboard-focusable .diagram-frame or non-clipping narrow layout, zero external URLs)",
+        "Perform manual browser visual inspection over file:// across desktop, narrow viewport, print preview, and keyboard navigation for PR review evidence"
+      ],
+      "verify_command": "npm run lint:docs-truth && npm run lint:secrets"
+    }
+  ]
+}

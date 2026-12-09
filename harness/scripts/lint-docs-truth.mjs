@@ -52,6 +52,20 @@ export function lintDocsTruth(root = REPO_ROOT) {
     }
   }
 
+  const loopHtmlPath = path.join(root, "LOOP.html");
+  if (fs.existsSync(loopHtmlPath)) {
+    const html = readText(loopHtmlPath);
+    const htmlNpmRe =
+      /\bnpm(?:\s+(--if-present))?\s+run\s+([a-zA-Z0-9:_-]+)(?:\s+(--if-present))?/g;
+    for (const m of html.matchAll(htmlNpmRe)) {
+      if (m[1] === "--if-present" || m[3] === "--if-present") continue;
+      const name = m[2];
+      if (scripts.size > 0 && !scripts.has(name)) {
+        errors.push(`LOOP.html: cites 'npm run ${name}' which is not defined in package.json`);
+      }
+    }
+  }
+
   return { errors, warnings };
 }
 
