@@ -103,3 +103,34 @@ export function loadProportionalityNotes({
     target: targetList.length > 0 ? targetList : null,
   };
 }
+
+/**
+ * Map `items` through an async `worker(item, index)` with bounded concurrency,
+ * clamping `limit >= 1` and preserving exact input index order in the returned array.
+ *
+ * @template T, R
+ * @param {readonly T[]} items
+ * @param {number} limit
+ * @param {(item: T, index: number) => Promise<R> | R} worker
+ * @returns {Promise<R[]>}
+ */
+export async function mapWithConcurrency(items, limit, worker) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const parsed = Number(limit);
+  const concurrency = Math.min(
+    items.length,
+    Math.max(1, Number.isFinite(parsed) ? Math.floor(parsed) : 1),
+  );
+  const results = new Array(items.length);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => runWorker()));
+  return results;
+}

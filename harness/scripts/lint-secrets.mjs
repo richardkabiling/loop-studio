@@ -12,6 +12,8 @@ const IGNORE_DIRS = new Set([
   ".git",
   "dist",
   "coverage",
+  ".loop-studio",
+  ".worktrees",
   ".claude",
   ".cursor",
   ".codex",
