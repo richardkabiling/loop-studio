@@ -49,6 +49,12 @@ jobs:
               - ".codex/**"
               - ".github/**"
               - "package.json"
+              - "tsconfig*.json"
+              - "biome.json"
+              - "vitest.config.ts"
+              - ".gitignore"
+              - ".githooks/**"
+              - "scripts/**"
             packages:
               - "packages/**"
               - "templates/**"

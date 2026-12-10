@@ -1,6 +1,12 @@
 #!/usr/bin/env sh
 set -eu
 
+branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
+if [ "${LOOP_PHASE:-}" = "build" ] && [ "$branch" = "main" ]; then
+  echo "[pre-commit] Blocked direct commit/merge/cherry-pick on 'main' during build phase. Use a wi/ or epic/ branch." >&2
+  exit 1
+fi
+
 echo "[pre-commit] Running fast Tier 0 checks..."
 npm run lint:secrets
 npm run lint:rubrics

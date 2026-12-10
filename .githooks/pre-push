@@ -2,8 +2,19 @@
 set -eu
 
 branch=$(git symbolic-ref --short HEAD 2>/dev/null || echo "")
-if [ "${LOOP_PHASE:-}" = "build" ] && [ "$branch" = "main" ]; then
-  echo "[pre-push] Blocked direct push to 'main' during build phase. Use a wi/ branch and PR." >&2
+saw_ref=0
+
+while IFS=' ' read -r local_ref local_oid remote_ref remote_oid; do
+  [ -z "${remote_ref:-}" ] && continue
+  saw_ref=1
+  if [ "${LOOP_PHASE:-}" = "build" ] && [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "[pre-push] Blocked direct push to 'refs/heads/main' during build phase. Use a wi/ or epic/ branch and PR." >&2
+    exit 1
+  fi
+done
+
+if [ "${LOOP_PHASE:-}" = "build" ] && [ "$saw_ref" -eq 0 ] && [ "$branch" = "main" ]; then
+  echo "[pre-push] Blocked direct push to 'main' during build phase. Use a wi/ or epic/ branch and PR." >&2
   exit 1
 fi
 

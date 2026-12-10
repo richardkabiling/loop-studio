@@ -3,7 +3,12 @@
 - **Phase:** `build` | `intent` | `design` | `plan` | `improve`
 - **Change Tier:** `routine` | `expedited` | `standard` | `emergency`
 - **Target(s):**
-- **Closes / Links:** `#<num>` (or `N/A — this PR is canonical telemetry target`)
+- **PR Scope:** `epic-to-main` | `wi-to-main` | `wi-to-epic` | `spec-to-main`
+- **Closes / Links:**
+  - `epic-to-main`: `Closes #<epic>, Closes #<wi>...` (closes Epic and all linked Work Items on merge to `main`)
+  - `wi-to-main`: `Closes #<wi>` (fast-tier or opt-in `trunk` Work Item PR to `main`)
+  - `wi-to-epic`: `Relates to #<wi>` (do NOT use `Closes` — keeps Work Item open until consolidated Epic PR merges)
+  - `spec-to-main`: `#<num>` (or `N/A — this PR is canonical telemetry target`)
 - **AC IDs Covered:** `AC-###` (or N/A for routine)
 
 ## Local & Distributed Gate Evidence
