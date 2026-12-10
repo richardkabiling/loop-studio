@@ -13,12 +13,14 @@ import {
 } from "../../harness/scripts/telemetry-hygiene.mjs";
 import {
   PR_EVIDENCE_MARKER,
+  PreApprovalError,
   buildMilestoneId,
   loadTelemetryConfig,
   publishEvidence,
   publishTelemetry,
   resolveCanonicalTarget,
   telemetryMarkerFor,
+  updateIssueStatus,
 } from "../../harness/scripts/ticket-telemetry.mjs";
 
 const tmpDirs: string[] = [];
@@ -847,5 +849,253 @@ describe("ticket-telemetry config, routing, ingestion, publish & evidence (AC-00
     );
     expect(cliEv.status).toBe(0);
     expect(JSON.parse(cliEv.stdout).body).toContain("### Distributed Gate Listening");
+  });
+
+  it("supports plan_authorized in TELEMETRY_SCHEMA_V1 and enforces fail-closed exit-2/exit-3 guards on publish & status", () => {
+    expect(TELEMETRY_SCHEMA_V1.properties.schema_version.const).toBe("1.0");
+    expect(TELEMETRY_SCHEMA_V1.properties.approval.properties.status.enum).toContain(
+      "plan_authorized",
+    );
+
+    const tmp = makeTempRepo();
+    const runner = () => ({ status: 0, stdout: "[]", stderr: "" });
+    const epicDir = path.join(tmp, "docs", "sdlc", "004-demo");
+    fs.mkdirSync(epicDir, { recursive: true });
+    const planPath = path.join(epicDir, "plan.md");
+    fs.writeFileSync(planPath, "---\nepic_id: '004'\nstatus: draft\n---\n# Plan\n", "utf8");
+
+    expect(() =>
+      publishTelemetry(
+        {
+          root: tmp,
+          phase: "build",
+          gate: "local",
+          tier: "standard",
+          issueNumber: 34,
+          approvalStatus: "plan_authorized",
+          planPath: "docs/sdlc/004-demo/plan.md",
+          dryRun: true,
+        },
+        { ghRunner: runner },
+      ),
+    ).toThrow(PreApprovalError);
+
+    expect(() =>
+      updateIssueStatus(
+        {
+          root: tmp,
+          issueNumber: 34,
+          state: "in_progress",
+          approvalStatus: "plan_authorized",
+          planPath: "docs/sdlc/004-demo/plan.md",
+          dryRun: true,
+        },
+        { ghRunner: runner },
+      ),
+    ).toThrow(PreApprovalError);
+
+    fs.writeFileSync(planPath, "---\nepic_id: '004'\nstatus: approved\n---\n# Plan\n", "utf8");
+
+    expect(() =>
+      publishTelemetry(
+        {
+          root: tmp,
+          phase: "plan",
+          gate: "local",
+          tier: "standard",
+          issueNumber: 34,
+          artifactPath: "docs/sdlc/004-demo/plan.md",
+          approvalStatus: "plan_authorized",
+          dryRun: true,
+        },
+        { ghRunner: runner },
+      ),
+    ).toThrow(PreApprovalError);
+
+    expect(() =>
+      updateIssueStatus(
+        {
+          root: tmp,
+          issueNumber: 34,
+          state: "in_progress",
+          tier: "routine",
+          approvalStatus: "plan_authorized",
+          planPath: "docs/sdlc/004-demo/plan.md",
+          dryRun: true,
+        },
+        { ghRunner: runner },
+      ),
+    ).toThrow(PreApprovalError);
+
+    const pubOk = publishTelemetry(
+      {
+        root: tmp,
+        phase: "build",
+        gate: "local",
+        tier: "standard",
+        epicId: "004",
+        slug: "demo",
+        workItemId: "WI-4",
+        issueNumber: 34,
+        approvalStatus: "plan_authorized",
+        planPath: "docs/sdlc/004-demo/plan.md",
+        dryRun: true,
+      },
+      { ghRunner: runner },
+    );
+    expect(pubOk.status).toBe("dry_run");
+    expect(pubOk.record?.approval.status).toBe("plan_authorized");
+
+    const statusOk = updateIssueStatus(
+      {
+        root: tmp,
+        issueNumber: 34,
+        state: "in_progress",
+        approvalStatus: "plan_authorized",
+        planPath: "docs/sdlc/004-demo/plan.md",
+        dryRun: true,
+      },
+      { ghRunner: runner },
+    );
+    expect(statusOk.status).toBe("dry_run");
+    expect(statusOk.addedLabels).toEqual(["status:in-progress"]);
+
+    const statusLeaky = updateIssueStatus(
+      {
+        root: tmp,
+        issueNumber: 34,
+        state: "in_progress",
+        note: "leaked /home/alice/secret/file.txt",
+        dryRun: true,
+      },
+      { ghRunner: runner },
+    );
+    expect(statusLeaky.status).toBe("hygiene_blocked");
+    expect(statusLeaky.exitCode).toBe(HYGIENE_EXIT_CODE);
+  });
+
+  it("validates --pr-scope and --base against branch_mode and rolls up epic-to-main receipt evidence", () => {
+    const tmp = makeTempRepo();
+    const runner = () => ({ status: 0, stdout: "[]", stderr: "" });
+    const epicDir = path.join(tmp, "docs", "sdlc", "004-demo");
+    fs.mkdirSync(epicDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(epicDir, "work-items.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "demo",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-demo",
+        work_items: [
+          {
+            id: "WI-1",
+            title: "First",
+            target: "harness-runtime",
+            github_issue: "#31",
+            depends_on: [],
+            ac_ids: ["AC-001"],
+            owned_paths: ["a.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    expect(() =>
+      publishEvidence({
+        root: tmp,
+        prNumber: 101,
+        epicId: "004",
+        slug: "demo",
+        prScope: "wi-to-main",
+        baseBranch: "main",
+        dryRun: true,
+      }),
+    ).toThrow(/wi-to-main.*invalid for epic branch_mode/);
+
+    expect(() =>
+      publishEvidence({
+        root: tmp,
+        prNumber: 101,
+        epicId: "004",
+        slug: "demo",
+        prScope: "wi-to-epic",
+        baseBranch: "main",
+        dryRun: true,
+      }),
+    ).toThrow(/Invalid --base 'main'/);
+
+    expect(() =>
+      publishEvidence({
+        root: tmp,
+        prNumber: 101,
+        epicId: "004",
+        slug: "demo",
+        prScope: "epic-to-main",
+        baseBranch: "epic/28-demo",
+        dryRun: true,
+      }),
+    ).toThrow(/expected 'main'/);
+
+    const stateDir = path.join(tmp, ".loop-studio", "epic-state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stateDir, "004.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "demo",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-demo",
+        push_status: "pushed",
+        halted: false,
+        halt_reason: null,
+        leases: {},
+        work_items: {
+          "WI-1": {
+            id: "WI-1",
+            title: "First",
+            target: "harness-runtime",
+            github_issue: "#31",
+            status: "built_local",
+            branch: "wi/31-first",
+            integrated_sha: "abcdef123456",
+            pr_number: null,
+            gate_passed: true,
+            gate_summary: { guard_warnings: ["minor style note"], deferred: [] },
+            halt_reason: null,
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const ev = publishEvidence(
+      {
+        root: tmp,
+        prNumber: 102,
+        epicId: "004",
+        slug: "demo",
+        prScope: "epic-to-main",
+        baseBranch: "main",
+        noFlush: true,
+      },
+      { ghRunner: runner },
+    );
+    expect(ev.status).toBe("published");
+    expect(ev.body).toContain("### Epic Work Item Roll-Up");
+    expect(ev.body).toContain("WI-1");
+    expect(ev.body).toContain("abcdef12");
+    expect(ev.body).toContain("minor style note");
+
+    const tracker = JSON.parse(
+      fs.readFileSync(path.join(tmp, ".loop-studio", "pending-prs", "pr-102.json"), "utf8"),
+    );
+    expect(tracker.pr_scope).toBe("epic-to-main");
+    expect(tracker.base_branch).toBe("main");
+    expect(tracker.parent_epic_issue).toBe(28);
+    expect(tracker.linked_work_item_issues).toEqual([31]);
+    expect(tracker.manifest_path).toBe("docs/sdlc/004-demo/work-items.json");
   });
 });

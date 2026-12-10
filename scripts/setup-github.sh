@@ -64,7 +64,7 @@ fi
 echo "[OK] GitHub CLI authenticated."
 
 # 5. Seed standard label taxonomy
-read -r -p "Seed Loop Studio labels (type:*, phase:*, tier:*, target:*) on ${REPO_SLUG}? [Y/n] " ans
+read -r -p "Seed Loop Studio labels (type:*, phase:*, tier:*, status:*, target:*) on ${REPO_SLUG}? [Y/n] " ans
 if [[ "${ans:-Y}" =~ ^[Yy]$ ]]; then
   LABELS=(
     "type:epic|5319e7|Top-level Epic parent issue"
@@ -78,6 +78,8 @@ if [[ "${ans:-Y}" =~ ^[Yy]$ ]]; then
     "tier:expedited|ffb400|Expedited change tier"
     "tier:standard|0a5cff|Standard change tier"
     "tier:emergency|e6261f|Emergency change tier"
+    "status:in-progress|fbca04|Work Item actively in progress"
+    "status:awaiting-epic-pr|0e8a16|Work Item built locally, awaiting consolidated Epic PR"
   )
   TARGETS=(
     schema kb engine templates tooling server web

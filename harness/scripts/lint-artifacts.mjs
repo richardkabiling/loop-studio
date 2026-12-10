@@ -31,12 +31,7 @@ function hasCycle(workItems) {
   return false;
 }
 
-function pathsOverlap(a, b) {
-  const normA = a.replace(/\*+$/, "").replace(/\/$/, "");
-  const normB = b.replace(/\*+$/, "").replace(/\/$/, "");
-  if (!normA || !normB) return true;
-  return normA === normB || normA.startsWith(`${normB}/`) || normB.startsWith(`${normA}/`);
-}
+const EPIC_BRANCH_RE = /^epic\/\d+-[a-z0-9][a-z0-9-]*$/i;
 
 export function lintArtifacts(root = REPO_ROOT) {
   const errors = [];
@@ -47,7 +42,6 @@ export function lintArtifacts(root = REPO_ROOT) {
   const loopPath = path.join(root, "loop.yaml");
   const loopDoc = fs.existsSync(loopPath) ? readYaml(loopPath) : null;
   const validTargets = loopDoc ? new Set((loopDoc.targets || []).map((t) => t.id)) : null;
-  const maxWaveWorktrees = loopDoc?.caps?.parallel_worktrees_max ?? 7;
 
   for (const entry of fs.readdirSync(sdlcDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name === "improve") continue;
@@ -107,18 +101,38 @@ export function lintArtifacts(root = REPO_ROOT) {
       if (!["trunk", "epic"].includes(manifest.branch_mode)) {
         errors.push(`${r}: 'branch_mode' must be 'trunk' or 'epic'`);
       }
-      if (manifest.branch_mode === "epic" && !manifest.epic_branch) {
-        errors.push(`${r}: 'epic_branch' is required when branch_mode is 'epic'`);
+      if (manifest.branch_mode === "epic") {
+        if (!manifest.epic_branch || typeof manifest.epic_branch !== "string") {
+          errors.push(`${r}: 'epic_branch' is required when branch_mode is 'epic'`);
+        } else if (!EPIC_BRANCH_RE.test(manifest.epic_branch)) {
+          errors.push(
+            `${r}: 'epic_branch' ('${manifest.epic_branch}') must match 'epic/<num>-<slug>'`,
+          );
+        }
       }
 
       const items = Array.isArray(manifest.work_items) ? manifest.work_items : [];
       const ids = new Set(items.map((w) => w.id));
       const coveredAcs = new Set();
-      const byWave = new Map();
 
       for (const wi of items) {
-        if (validTargets && wi.target && !validTargets.has(wi.target)) {
+        if (validTargets && (!wi.target || !validTargets.has(wi.target))) {
           errors.push(`${r}: work item '${wi.id}' references unknown target '${wi.target}'`);
+        }
+        if (
+          wi.wave !== undefined &&
+          wi.wave !== null &&
+          (typeof wi.wave !== "number" || !Number.isInteger(wi.wave) || wi.wave < 1)
+        ) {
+          errors.push(
+            `${r}: work item '${wi.id}' has invalid optional 'wave' (must be a positive integer)`,
+          );
+        }
+        const ownedPaths = Array.isArray(wi.owned_paths)
+          ? wi.owned_paths.filter((p) => typeof p === "string" && p.trim().length > 0)
+          : [];
+        if (ownedPaths.length === 0) {
+          errors.push(`${r}: work item '${wi.id}' must declare a non-empty 'owned_paths' array`);
         }
         for (const dep of wi.depends_on || []) {
           if (!ids.has(dep)) {
@@ -126,37 +140,10 @@ export function lintArtifacts(root = REPO_ROOT) {
           }
         }
         for (const ac of wi.ac_ids || []) coveredAcs.add(ac);
-        const wave = wi.wave ?? 1;
-        if (!byWave.has(wave)) byWave.set(wave, []);
-        byWave.get(wave).push(wi);
       }
 
       if (hasCycle(items)) {
         errors.push(`${r}: work_items dependency graph contains a cycle`);
-      }
-
-      // Wave concurrency cap & disjoint owned_paths within each parallel wave
-      for (const [wave, waveItems] of byWave) {
-        if (waveItems.length > maxWaveWorktrees) {
-          errors.push(
-            `${r}: wave ${wave} has ${waveItems.length} work items, exceeding parallel_worktrees_max (${maxWaveWorktrees})`,
-          );
-        }
-        for (let i = 0; i < waveItems.length; i++) {
-          for (let j = i + 1; j < waveItems.length; j++) {
-            const aPaths = waveItems[i].owned_paths || [];
-            const bPaths = waveItems[j].owned_paths || [];
-            for (const pa of aPaths) {
-              for (const pb of bPaths) {
-                if (pathsOverlap(pa, pb)) {
-                  errors.push(
-                    `${r}: wave ${wave} collision between '${waveItems[i].id}' (${pa}) and '${waveItems[j].id}' (${pb})`,
-                  );
-                }
-              }
-            }
-          }
-        }
       }
 
       // 100% AC coverage check when intent.md exists

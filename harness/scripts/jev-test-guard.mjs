@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { TypeSafeClient, choice } from "@typesafe-ai/sdk";
 import { globToRegExp } from "./jev-tier-check.mjs";
 import { loadLocalEnvIfPresent } from "./jev-triage.mjs";
-import { REPO_ROOT, loadProportionalityNotes, readYaml } from "./lib.mjs";
+import { REPO_ROOT, loadProportionalityNotes, mapWithConcurrency, readYaml } from "./lib.mjs";
 
 /**
  * Default calibrated 3-zone thresholds; runtime calls load overrides dynamically
@@ -32,6 +32,20 @@ export function loadTestGuardThresholds(root = REPO_ROOT) {
       cfg.proportionality_block_min_prob ?? TEST_GUARD_THRESHOLDS.PROPORTIONALITY_BLOCK_MIN_PROB,
     MAX_STATE_CHARS: cfg.max_state_chars ?? TEST_GUARD_THRESHOLDS.MAX_STATE_CHARS,
   };
+}
+
+/**
+ * Load bounded Jev test-guard concurrency from `loop.yaml` (`system1_guards.test_guard.concurrency`),
+ * clamping `>= 1` and defaulting to `4`.
+ *
+ * @param {string} [root]
+ * @returns {number}
+ */
+export function loadTestGuardConcurrency(root = REPO_ROOT) {
+  const loopPath = path.join(root, "loop.yaml");
+  if (!fs.existsSync(loopPath)) return 4;
+  const raw = Number(readYaml(loopPath).system1_guards?.test_guard?.concurrency);
+  return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 4;
 }
 
 const TEST_FILE_RE = /(?:^|\/)(?:tests?\/.*|.*\.(?:test|spec)\.[cm]?[jt]sx?)$/i;
@@ -378,6 +392,7 @@ function appendGuardTrace(traceDir, name, records) {
  *   dryRun?: boolean;
  *   model?: string;
  *   maxStateChars?: number;
+ *   concurrency?: number;
  *   throwOnError?: boolean;
  *   traceDir?: string | null;
  *   client?: { systemOne: (req: any) => Promise<any> };
@@ -393,6 +408,7 @@ export async function checkTestGuardWithJev({
   dryRun = false,
   model,
   maxStateChars,
+  concurrency,
   throwOnError = false,
   traceDir = path.join(REPO_ROOT, ".loop-studio", "guard-traces"),
   client,
@@ -432,12 +448,13 @@ export async function checkTestGuardWithJev({
     }
   }
 
-  const results = [];
-  const traceRecords = [];
-  const latencies = [];
-  let resolvedModel = null;
+  const rawConcurrency = concurrency ?? loadTestGuardConcurrency(root);
+  const parsedConcurrency = Number(rawConcurrency);
+  const resolvedConcurrency = Number.isFinite(parsedConcurrency)
+    ? Math.max(1, Math.floor(parsedConcurrency))
+    : 4;
 
-  for (const chunk of testChunks) {
+  const slotResults = await mapWithConcurrency(testChunks, resolvedConcurrency, async (chunk) => {
     const detHits = detectDeterministicTestWeakening(chunk.diff);
     const propSignals = detectDeterministicTestProportionality(chunk.diff, {
       file: chunk.file,
@@ -480,15 +497,19 @@ export async function checkTestGuardWithJev({
     const stateChars = JSON.stringify(request.state).length;
 
     if (dryRun) {
-      results.push({
-        file: chunk.file,
-        verdict: "dry_run",
-        source: "dry_run",
-        deterministicHits: detHits,
-        proportionalitySignals: propSignals,
-        request,
-      });
-      continue;
+      return {
+        result: {
+          file: chunk.file,
+          verdict: "dry_run",
+          source: "dry_run",
+          deterministicHits: detHits,
+          proportionalitySignals: propSignals,
+          request,
+        },
+        traceRecord: null,
+        latencyMs: null,
+        model: null,
+      };
     }
 
     const fallbackForChunk = (reason) => {
@@ -523,15 +544,21 @@ export async function checkTestGuardWithJev({
     };
 
     if (globalFallback) {
-      results.push(fallbackForChunk(globalFallback));
-      continue;
+      return {
+        result: fallbackForChunk(globalFallback),
+        traceRecord: null,
+        latencyMs: null,
+        model: null,
+      };
     }
 
     if (stateChars > resolvedMaxStateChars) {
-      results.push(
-        fallbackForChunk(`diff_too_large (${stateChars} > ${resolvedMaxStateChars} chars)`),
-      );
-      continue;
+      return {
+        result: fallbackForChunk(`diff_too_large (${stateChars} > ${resolvedMaxStateChars} chars)`),
+        traceRecord: null,
+        latencyMs: null,
+        model: null,
+      };
     }
 
     const t0 = Date.now();
@@ -541,12 +568,14 @@ export async function checkTestGuardWithJev({
     } catch (err) {
       if (throwOnError) throw err;
       const reason = `api_error: ${err instanceof Error ? err.message : String(err)}`;
-      results.push(fallbackForChunk(reason));
-      continue;
+      return {
+        result: fallbackForChunk(reason),
+        traceRecord: null,
+        latencyMs: null,
+        model: null,
+      };
     }
     const latencyMs = Date.now() - t0;
-    latencies.push(latencyMs);
-    resolvedModel = response.model || resolvedModel;
 
     const decision = decideTestGuardFromJev(response.answers, {
       allowMaxProb: cfgThresholds.ALLOW_MAX_PROB,
@@ -583,25 +612,41 @@ export async function checkTestGuardWithJev({
       },
       answers: response.answers,
     };
-    traceRecords.push(record);
-    results.push({
-      file: chunk.file,
-      verdict: finalVerdict,
-      weakeningVerdict: effectiveWeakVerdict,
-      proportionalityVerdict: effectivePropVerdict,
-      source: `jev:${response.model}`,
-      fallbackReason: null,
-      deterministicHits: detHits,
-      proportionalitySignals: propSignals,
-      topChoice: decision.topChoice,
-      pSafe: decision.pSafe,
-      pSpec: decision.pSpec,
-      pWeak: decision.pWeak,
-      proportionalityChoice: decision.proportionality.topChoice,
-      pOver: decision.proportionality.pOver,
-      pBorderline: decision.proportionality.pBorderline,
+
+    return {
+      result: {
+        file: chunk.file,
+        verdict: finalVerdict,
+        weakeningVerdict: effectiveWeakVerdict,
+        proportionalityVerdict: effectivePropVerdict,
+        source: `jev:${response.model}`,
+        fallbackReason: null,
+        deterministicHits: detHits,
+        proportionalitySignals: propSignals,
+        topChoice: decision.topChoice,
+        pSafe: decision.pSafe,
+        pSpec: decision.pSpec,
+        pWeak: decision.pWeak,
+        proportionalityChoice: decision.proportionality.topChoice,
+        pOver: decision.proportionality.pOver,
+        pBorderline: decision.proportionality.pBorderline,
+        latencyMs,
+      },
+      traceRecord: record,
       latencyMs,
-    });
+      model: response.model || null,
+    };
+  });
+
+  const results = [];
+  const traceRecords = [];
+  const latencies = [];
+  let resolvedModel = null;
+  for (const slot of slotResults) {
+    results.push(slot.result);
+    if (slot.traceRecord) traceRecords.push(slot.traceRecord);
+    if (typeof slot.latencyMs === "number") latencies.push(slot.latencyMs);
+    if (slot.model) resolvedModel = slot.model;
   }
 
   let overallVerdict = "allow";
@@ -654,8 +699,8 @@ if (isMain) {
     console.log(
       [
         "Usage:",
-        "  node harness/scripts/jev-test-guard.mjs --diff <patch-file> [--file <test-path>] [--target <id>] [--spec-change <text> | --spec-file <path>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
-        "  node harness/scripts/jev-test-guard.mjs --base <git-ref> [--target <id>] [--spec-change <text> | --spec-file <path>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-test-guard.mjs --diff <patch-file> [--file <test-path>] [--target <id>] [--spec-change <text> | --spec-file <path>] [--concurrency <n>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-test-guard.mjs --base <git-ref> [--target <id>] [--spec-change <text> | --spec-file <path>] [--concurrency <n>] [--warn-only] [--fail-on-warn] [--json] [--dry-run] [--strict]",
       ].join("\n"),
     );
     process.exit(0);
@@ -689,6 +734,7 @@ if (isMain) {
     specChange,
     warnOnlyProportionality: Boolean(args["warn-only"]),
     dryRun: Boolean(args["dry-run"]),
+    concurrency: typeof args.concurrency === "string" ? Number(args.concurrency) : undefined,
     throwOnError: Boolean(args.strict),
     traceDir: args["no-trace"] ? null : path.join(REPO_ROOT, ".loop-studio", "guard-traces"),
     model: typeof args.model === "string" ? args.model : undefined,

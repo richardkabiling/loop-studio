@@ -6,6 +6,7 @@ import { evaluateTriageRoute, loadPhaseAndTarget } from "./lens-assemble.mjs";
 import {
   REPO_ROOT,
   loadProportionalityNotes,
+  mapWithConcurrency,
   normalizeProportionalityNotes,
   readYaml,
 } from "./lib.mjs";
@@ -96,6 +97,20 @@ export function loadTriageThresholds(root = REPO_ROOT) {
     DEDUPE_MIN_PROB: t.dedupe_min_prob ?? TRIAGE_THRESHOLDS.DEDUPE_MIN_PROB,
     MAX_STATE_CHARS: t.max_state_chars ?? TRIAGE_THRESHOLDS.MAX_STATE_CHARS,
   };
+}
+
+/**
+ * Load bounded Jev triage concurrency from `loop.yaml` (`triage_cascade.concurrency`),
+ * clamping `>= 1` and defaulting to `4`.
+ *
+ * @param {string} [root]
+ * @returns {number}
+ */
+export function loadTriageConcurrency(root = REPO_ROOT) {
+  const loopPath = path.join(root, "loop.yaml");
+  if (!fs.existsSync(loopPath)) return 4;
+  const raw = Number(readYaml(loopPath).triage_cascade?.concurrency);
+  return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 4;
 }
 
 /**
@@ -739,6 +754,7 @@ function appendTraceLines(traceDir, phaseId, records) {
  *   dryRun?: boolean;
  *   model?: string;
  *   maxStateChars?: number;
+ *   concurrency?: number;
  *   throwOnError?: boolean;
  *   traceDir?: string | null;
  *   outDir?: string | null;
@@ -759,6 +775,7 @@ export async function triageFindingsWithJev({
   model,
   maxStateChars,
   maxFindingsPerLens,
+  concurrency,
   throwOnError = false,
   traceDir = path.join(REPO_ROOT, ".loop-studio", "triage-traces"),
   outDir = null,
@@ -941,60 +958,88 @@ export async function triageFindingsWithJev({
     sdkClient = new TypeSafeClient();
   }
 
+  const rawConcurrency = concurrency ?? loadTriageConcurrency(root);
+  const parsedConcurrency = Number(rawConcurrency);
+  const resolvedConcurrency = Number.isFinite(parsedConcurrency)
+    ? Math.max(1, Math.floor(parsedConcurrency))
+    : 4;
+
+  /** @type {Error | null} */
+  let abortedError = null;
+  const slotResults = await mapWithConcurrency(
+    requests,
+    resolvedConcurrency,
+    async ({ finding, request }) => {
+      if (abortedError) return null;
+      const t0 = Date.now();
+      let response;
+      try {
+        response = await sdkClient.systemOne(request);
+      } catch (err) {
+        if (!abortedError) {
+          abortedError = err instanceof Error ? err : new Error(String(err));
+        }
+        return null;
+      }
+      const latencyMs = Date.now() - t0;
+      const decision = decideTriageFromJev(response.answers, triage, cfgThresholds);
+      const score = computeFindingPriorityScore(response.answers);
+      const record = {
+        timestamp: new Date().toISOString(),
+        phase: phaseId,
+        target: targetId,
+        artifactPath,
+        id: finding.id,
+        ...extractProvenance(finding),
+        model: response.model,
+        latencyMs,
+        usage: response.usage,
+        status: decision.status,
+        warnings: decision.warnings,
+        escalationReasons: decision.escalationReasons,
+        axes: decision.axes,
+        disposition: decision.disposition,
+        priorityScore: score,
+        answers: response.answers,
+      };
+      return {
+        latencyMs,
+        model: response.model || null,
+        record,
+        scoredEntry: { finding, response, decision, score, record },
+      };
+    },
+  );
+
   const scoredEntries = [];
   const records = [];
   const latencies = [];
   let resolvedModel = null;
+  for (const slot of slotResults) {
+    if (!slot) continue;
+    latencies.push(slot.latencyMs);
+    if (slot.model) resolvedModel = slot.model;
+    records.push(slot.record);
+    scoredEntries.push(slot.scoredEntry);
+  }
 
-  for (const { finding, request } of requests) {
-    let response;
-    const t0 = Date.now();
-    try {
-      response = await sdkClient.systemOne(request);
-    } catch (err) {
-      if (throwOnError) throw err;
-      const reason = `api_error: ${err instanceof Error ? err.message : String(err)}`;
-      return finalize({
-        mode,
-        dryRun: false,
-        fallbackReason: reason,
-        model: resolvedModel,
-        avgLatencyMs: latencies.length
-          ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
-          : 0,
-        dedupe: dedupeSummary,
-        settled: [],
-        escalated: workingFindings,
-        records,
-        traceFile: appendTraceLines(traceDir, phaseId, records),
-      });
-    }
-    const latencyMs = Date.now() - t0;
-    latencies.push(latencyMs);
-    resolvedModel = response.model || resolvedModel;
-
-    const decision = decideTriageFromJev(response.answers, triage, cfgThresholds);
-    const score = computeFindingPriorityScore(response.answers);
-    const record = {
-      timestamp: new Date().toISOString(),
-      phase: phaseId,
-      target: targetId,
-      artifactPath,
-      id: finding.id,
-      ...extractProvenance(finding),
-      model: response.model,
-      latencyMs,
-      usage: response.usage,
-      status: decision.status,
-      warnings: decision.warnings,
-      escalationReasons: decision.escalationReasons,
-      axes: decision.axes,
-      disposition: decision.disposition,
-      priorityScore: score,
-      answers: response.answers,
-    };
-    records.push(record);
-    scoredEntries.push({ finding, response, decision, score, record });
+  if (abortedError) {
+    if (throwOnError) throw abortedError;
+    const reason = `api_error: ${abortedError.message}`;
+    return finalize({
+      mode,
+      dryRun: false,
+      fallbackReason: reason,
+      model: resolvedModel,
+      avgLatencyMs: latencies.length
+        ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length)
+        : 0,
+      dedupe: dedupeSummary,
+      settled: [],
+      escalated: workingFindings,
+      records,
+      traceFile: appendTraceLines(traceDir, phaseId, records),
+    });
   }
 
   const { kept, droppedOverflow } = truncateOverflowByLens(
@@ -1082,7 +1127,7 @@ if (isMain) {
     console.log(
       [
         "Usage:",
-        "  node harness/scripts/jev-triage.mjs --phase <p> [--target <t>] --artifact <path> [--supporting <path>...] --findings <file.json> [--out <dir>] [--mode primary|shadow|system2-only] [--dedupe] [--dry-run] [--strict]",
+        "  node harness/scripts/jev-triage.mjs --phase <p> [--target <t>] --artifact <path> [--supporting <path>...] --findings <file.json> [--out <dir>] [--mode primary|shadow|system2-only] [--concurrency <n>] [--dedupe] [--dry-run] [--strict]",
       ].join("\n"),
     );
     process.exit(0);
@@ -1103,6 +1148,7 @@ if (isMain) {
     mode,
     dedupe: Boolean(args.dedupe),
     dryRun: Boolean(args["dry-run"]),
+    concurrency: typeof args.concurrency === "string" ? Number(args.concurrency) : undefined,
     throwOnError: Boolean(args.strict),
     outDir: typeof args.out === "string" ? args.out : null,
     traceDir: args["no-trace"] ? null : path.join(REPO_ROOT, ".loop-studio", "triage-traces"),

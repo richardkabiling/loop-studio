@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { buildEpicReceipt, reconcileEpicPrEvent, resolveEpicStatePaths } from "./epic-build.mjs";
 import { REPO_ROOT, parseFrontmatter, readYaml, relPath } from "./lib.mjs";
 import {
   DEFAULT_TELEMETRY_CONFIG,
@@ -23,6 +24,22 @@ const VALID_PHASES = new Set(["intent", "design", "plan", "build", "improve"]);
 const VALID_GATES = new Set(["local", "distributed"]);
 const VALID_TIERS = new Set(["routine", "expedited", "standard", "emergency"]);
 const ARTIFACT_APPROVAL_PHASES = new Set(["intent", "design", "plan"]);
+const VALID_STATUS_STATES = new Set(["in_progress", "awaiting_epic_pr", "clear"]);
+const VALID_PR_SCOPES = new Set(["wi-to-epic", "epic-to-main", "wi-to-main", "spec-to-main"]);
+const STATUS_LABELS = {
+  in_progress: "status:in-progress",
+  awaiting_epic_pr: "status:awaiting-epic-pr",
+};
+const STATUS_LABEL_META = {
+  "status:in-progress": {
+    color: "fbca04",
+    description: "Work Item actively in progress",
+  },
+  "status:awaiting-epic-pr": {
+    color: "0e8a16",
+    description: "Work Item built locally, awaiting consolidated Epic PR",
+  },
+};
 
 export class PreApprovalError extends Error {
   constructor(message) {
@@ -335,6 +352,67 @@ function inspectArtifact({ root, phase, gate = "local", prNumber = null, artifac
   }
 
   return { normalizedPath, content, frontmatter: hasFrontmatterObj ? data : null };
+}
+
+/**
+ * Fail-closed validation for `plan_authorized` local-gate telemetry and status markers:
+ * requires `phase === "build"`, `tier === "standard"`, and sibling `plan.md` with `status: approved`.
+ */
+function assertPlanAuthorized({ root, phase, tier, planPath = null, epicId = null, slug = null }) {
+  if (phase !== "build") {
+    throw new PreApprovalError(
+      `Cannot use approval-status 'plan_authorized' for phase '${phase}' (requires phase === 'build')`,
+    );
+  }
+  if (tier !== "standard") {
+    throw new PreApprovalError(
+      `Cannot use approval-status 'plan_authorized' for tier '${tier}' (requires tier === 'standard')`,
+    );
+  }
+
+  const resolvedRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+  let candidatePlanAbs = null;
+  if (planPath) {
+    const abs = path.isAbsolute(planPath)
+      ? path.resolve(planPath)
+      : path.resolve(resolvedRoot, planPath);
+    if (abs !== resolvedRoot && !abs.startsWith(`${resolvedRoot}${path.sep}`)) {
+      throw new Error("Plan path escapes repository root");
+    }
+    candidatePlanAbs =
+      path.basename(abs) === "plan.md" ? abs : path.join(path.dirname(abs), "plan.md");
+  } else if (epicId && slug) {
+    candidatePlanAbs = path.join(resolvedRoot, "docs", "sdlc", `${epicId}-${slug}`, "plan.md");
+  } else {
+    throw new PreApprovalError(
+      "Cannot use approval-status 'plan_authorized' without an approved sibling plan.md (--plan or --artifact)",
+    );
+  }
+
+  if (!fs.existsSync(candidatePlanAbs)) {
+    throw new PreApprovalError(
+      `Cannot use approval-status 'plan_authorized': plan.md '${relPath(candidatePlanAbs, resolvedRoot)}' does not exist`,
+    );
+  }
+
+  const realPlan = fs.realpathSync(candidatePlanAbs);
+  if (realPlan !== resolvedRoot && !realPlan.startsWith(`${resolvedRoot}${path.sep}`)) {
+    throw new Error("Plan symlink escapes repository root");
+  }
+  if (!fs.statSync(realPlan).isFile()) {
+    throw new PreApprovalError(
+      `Cannot use approval-status 'plan_authorized': '${relPath(realPlan, resolvedRoot)}' is not a file`,
+    );
+  }
+
+  const { data } = parseFrontmatter(fs.readFileSync(realPlan, "utf8"));
+  const status = typeof data?.status === "string" ? data.status.trim().toLowerCase() : null;
+  if (status !== "approved") {
+    throw new PreApprovalError(
+      `Cannot use approval-status 'plan_authorized': '${relPath(realPlan, resolvedRoot)}' has status '${status || "missing"}' (requires approved)`,
+    );
+  }
+  return relPath(realPlan, resolvedRoot);
 }
 
 function ingestChecks(checksJsonPath, explicitChecks) {
@@ -675,6 +753,7 @@ export function renderEvidenceComment({
   deferredItems = [],
   proofRefs = [],
   distributedSummary = null,
+  epicReceipt = null,
 }) {
   const lines = [PR_EVIDENCE_MARKER, "## PR Review Evidence", ""];
 
@@ -719,6 +798,23 @@ export function renderEvidenceComment({
     lines.push("- Not applicable");
   } else {
     for (const ref of proofRefs) lines.push(`- ${ref}`);
+  }
+
+  if (epicReceipt && typeof epicReceipt === "object" && Array.isArray(epicReceipt.work_items)) {
+    lines.push("");
+    lines.push("### Epic Work Item Roll-Up");
+    lines.push("| WI | Issue | Target | Status | Integrated SHA | Local Gate |");
+    lines.push("| :--- | :--- | :--- | :--- | :--- | :--- |");
+    for (const wi of epicReceipt.work_items) {
+      lines.push(
+        `| ${escapeTableCell(wi.id)} | ${escapeTableCell(wi.github_issue || "-")} | ${escapeTableCell(wi.target || "-")} | ${escapeTableCell(wi.status || "-")} | ${escapeTableCell(wi.integrated_sha ? String(wi.integrated_sha).slice(0, 8) : "-")} | ${wi.gate_passed ? "pass" : "pending"} |`,
+      );
+    }
+    if (Array.isArray(epicReceipt.guard_warnings) && epicReceipt.guard_warnings.length > 0) {
+      lines.push("");
+      lines.push("- **Epic Guard Warnings:**");
+      for (const w of epicReceipt.guard_warnings) lines.push(`  - ${w}`);
+    }
   }
 
   if (distributedSummary && typeof distributedSummary === "object") {
@@ -1465,6 +1561,332 @@ function resolveTargetFromLocalState({ targetKey, stateDirs }) {
  * @param {Record<string, any>} [options]
  * @param {{ ghRunner?: GhRunner }} [deps]
  */
+function ensureStatusLabelsExist({ repo, labels, ghRunner, cwd }) {
+  for (const label of labels) {
+    const meta = STATUS_LABEL_META[label];
+    if (!meta) continue;
+    const res = ghRunner(
+      [
+        "label",
+        "create",
+        label,
+        "--repo",
+        repo,
+        "--color",
+        meta.color,
+        "--description",
+        meta.description,
+        "--force",
+      ],
+      { cwd },
+    );
+    if (res.status !== 0) {
+      throw new Error(
+        `gh label create '${label}' failed: ${(res.stderr || "").trim() || "unknown error"}`,
+      );
+    }
+  }
+}
+
+function getStatusLabelDiff(state) {
+  if (state === "in_progress") {
+    return { add: ["status:in-progress"], remove: ["status:awaiting-epic-pr"] };
+  }
+  if (state === "awaiting_epic_pr") {
+    return { add: ["status:awaiting-epic-pr"], remove: ["status:in-progress"] };
+  }
+  if (state === "clear") {
+    return { add: [], remove: ["status:in-progress", "status:awaiting-epic-pr"] };
+  }
+  throw new Error(
+    `Invalid --state '${state}': expected one of in_progress, awaiting_epic_pr, clear`,
+  );
+}
+
+function applyIssueStatusLabels({ repo, issueNumber, state, ghRunner, cwd }) {
+  const { add, remove } = getStatusLabelDiff(state);
+  if (add.length > 0) {
+    ensureStatusLabelsExist({ repo, labels: add, ghRunner, cwd });
+  }
+  const args = ["issue", "edit", String(issueNumber), "--repo", repo];
+  for (const label of add) args.push("--add-label", label);
+  for (const label of remove) args.push("--remove-label", label);
+  const res = ghRunner(args, { cwd });
+  if (res.status !== 0) {
+    throw new Error(
+      `gh issue edit #${issueNumber} status labels failed: ${(res.stderr || "").trim() || "unknown error"}`,
+    );
+  }
+  return { addedLabels: add, removedLabels: remove };
+}
+
+function enqueueCoalescedIssueStatus({
+  queueDir,
+  flushLockPath = null,
+  repo,
+  issueNumber = null,
+  targetKey = null,
+  state,
+  approvalStatus = null,
+  planPath = null,
+  epicId = null,
+  slug = null,
+}) {
+  const nowIso = new Date().toISOString();
+  const lock = flushLockPath
+    ? acquireFlushLock(flushLockPath)
+    : { acquired: true, release: () => {} };
+  if (!lock.acquired) {
+    // Another flush holds .flush.lock: append a fresh operation rather than overwriting in-place
+    const enqueued = enqueueOperation(queueDir, {
+      type: "issue-status",
+      repo,
+      issue_number: issueNumber,
+      target_key: targetKey,
+      state,
+      approval_status: approvalStatus,
+      plan_path: planPath,
+      epic_id: epicId,
+      slug,
+      updated_at: nowIso,
+    });
+    return { ...enqueued, coalesced: false };
+  }
+
+  try {
+    const existingFiles = listQueueFiles(queueDir);
+    let matchedFile = null;
+    let matchedItem = null;
+    const duplicates = [];
+
+    for (const fp of existingFiles) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
+        if (parsed?.type !== "issue-status") continue;
+        const sameIssue = issueNumber !== null && parsed.issue_number === issueNumber;
+        const sameKey = targetKey !== null && parsed.target_key === targetKey;
+        if (sameIssue || sameKey) {
+          if (!matchedFile) {
+            matchedFile = fp;
+            matchedItem = parsed;
+          } else {
+            duplicates.push(fp);
+          }
+        }
+      } catch {
+        // ignore corrupt files here
+      }
+    }
+
+    for (const dup of duplicates) {
+      try {
+        fs.unlinkSync(dup);
+      } catch {
+        // ignore
+      }
+    }
+
+    if (matchedFile && matchedItem) {
+      const updated = {
+        ...matchedItem,
+        repo,
+        issue_number: issueNumber ?? matchedItem.issue_number ?? null,
+        target_key: targetKey ?? matchedItem.target_key ?? null,
+        state,
+        approval_status: approvalStatus,
+        plan_path: planPath,
+        epic_id: epicId,
+        slug,
+        updated_at: nowIso,
+        last_error: null,
+      };
+      writeJsonAtomic(matchedFile, updated);
+      return {
+        queueId: updated.id,
+        queueFile: matchedFile,
+        coalesced: true,
+        item: updated,
+      };
+    }
+
+    const enqueued = enqueueOperation(queueDir, {
+      type: "issue-status",
+      repo,
+      issue_number: issueNumber,
+      target_key: targetKey,
+      state,
+      approval_status: approvalStatus,
+      plan_path: planPath,
+      epic_id: epicId,
+      slug,
+      updated_at: nowIso,
+    });
+    return { ...enqueued, coalesced: false };
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * Manage mutually exclusive Work Item GitHub status labels (`status:in-progress`,
+ * `status:awaiting-epic-pr`) with idempotent label creation, fail-closed `plan_authorized`
+ * and exit-3 hygiene validation, and coalesced offline `issue-status` queueing (`AC-007`).
+ */
+export function updateIssueStatus(options, { ghRunner = defaultGhRunner } = {}) {
+  const root = options.root || REPO_ROOT;
+  const state = options.state;
+  if (!VALID_STATUS_STATES.has(state)) {
+    throw new Error(
+      `Invalid --state '${state}': expected one of in_progress, awaiting_epic_pr, clear`,
+    );
+  }
+
+  const phase = options.phase || "build";
+  const tier = options.tier || "standard";
+  const approvalStatus = options.approvalStatus || null;
+  const planPath = options.planPath || options.artifactPath || null;
+  const epicId = options.epicId ?? null;
+  const slug = options.slug ?? null;
+
+  if (approvalStatus === "plan_authorized") {
+    assertPlanAuthorized({ root, phase, tier, planPath, epicId, slug });
+  }
+
+  const config = loadTelemetryConfig(root);
+  const { addedLabels, removedLabels } = (() => {
+    const d = getStatusLabelDiff(state);
+    return { addedLabels: d.add, removedLabels: d.remove };
+  })();
+
+  const hygienePayload = {
+    issueNumber: options.issueNumber ?? null,
+    targetKey: options.targetKey ?? null,
+    state,
+    addedLabels,
+    removedLabels,
+    approvalStatus,
+    planPath,
+    note: options.note ?? null,
+  };
+  const hygiene = scanPayloadForHygiene(hygienePayload, {
+    kind: "telemetry",
+    maxBytes: config.max_telemetry_comment_bytes,
+  });
+  if (!hygiene.ok) {
+    return {
+      status: "hygiene_blocked",
+      exitCode: HYGIENE_EXIT_CODE,
+      violations: hygiene.violations,
+    };
+  }
+
+  const stateDirs = resolveSharedStateDirs(root);
+  let issueNumber = parseIssueRef(options.issueNumber);
+  const targetKey = options.targetKey || null;
+  if (issueNumber === null && targetKey) {
+    const resolved = resolveTargetFromLocalState({ targetKey, stateDirs });
+    if (resolved?.kind === "issue") issueNumber = resolved.number;
+  }
+  if (issueNumber === null && !targetKey) {
+    throw new Error("status requires --issue <number> or --target-key <key>");
+  }
+
+  const repo = resolveRepoSlug(root, options.repo || null);
+
+  if (options.dryRun) {
+    return {
+      status: "dry_run",
+      state,
+      issueNumber,
+      targetKey,
+      addedLabels,
+      removedLabels,
+      repo,
+    };
+  }
+
+  if (issueNumber === null) {
+    const q = enqueueCoalescedIssueStatus({
+      queueDir: stateDirs.queueDir,
+      flushLockPath: stateDirs.flushLockPath,
+      repo,
+      issueNumber: null,
+      targetKey,
+      state,
+      approvalStatus,
+      planPath,
+      epicId,
+      slug,
+    });
+    if (!options.noFlush) {
+      const flushRes = flushQueue({ root, opportunistic: true, repo }, { ghRunner });
+      const delivered = flushRes.statusUpdated?.find((u) => u.id === q.queueId);
+      if (delivered) {
+        return {
+          status: "updated",
+          state,
+          issueNumber: delivered.issueNumber,
+          addedLabels: delivered.addedLabels,
+          removedLabels: delivered.removedLabels,
+          flushedImmediately: true,
+        };
+      }
+    }
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      coalesced: q.coalesced,
+      state,
+      targetKey,
+    };
+  }
+
+  try {
+    const applied = applyIssueStatusLabels({
+      repo,
+      issueNumber,
+      state,
+      ghRunner,
+      cwd: root,
+    });
+    if (!options.noFlush) {
+      flushQueue({ root, opportunistic: true, repo }, { ghRunner });
+    }
+    return {
+      status: "updated",
+      state,
+      issueNumber,
+      addedLabels: applied.addedLabels,
+      removedLabels: applied.removedLabels,
+    };
+  } catch (err) {
+    if (options.queueOnError === false) throw err;
+    const reason = err instanceof Error ? err.message : String(err);
+    const q = enqueueCoalescedIssueStatus({
+      queueDir: stateDirs.queueDir,
+      flushLockPath: stateDirs.flushLockPath,
+      repo,
+      issueNumber,
+      targetKey,
+      state,
+      approvalStatus,
+      planPath,
+      epicId,
+      slug,
+    });
+    return {
+      status: "queued",
+      queueId: q.queueId,
+      queueFile: q.queueFile,
+      coalesced: q.coalesced,
+      state,
+      issueNumber,
+      reason,
+    };
+  }
+}
+
 function isEpicTargetPr(entry, prInfo) {
   if (entry?.pr_scope === "wi-to-epic") return true;
   const baseRef = typeof prInfo?.baseRefName === "string" ? prInfo.baseRefName : "";
@@ -1492,12 +1914,117 @@ function fetchPrView({ repo, prNumber, root, ghRunner }) {
   return JSON.parse(viewRes.stdout || "{}");
 }
 
-function reconcileClosedPrLocked({ stateDirs, prNumber, prFile = null }) {
+function resolveEpicRefForEntry({ root, entry, fallbackMeta = {} }) {
+  const manifestPath = entry?.manifest_path || fallbackMeta.manifestPath || null;
+  if (manifestPath) return manifestPath;
+  const epicId = entry?.epic_id ?? fallbackMeta.epicId ?? null;
+  const slug = entry?.slug ?? fallbackMeta.slug ?? null;
+  if (epicId && slug) return `${epicId}-${slug}`;
+  return epicId ? String(epicId) : null;
+}
+
+function tryReconcileEpicState({ root, epicRef, workItemId = null, prScope, outcome, prNumber }) {
+  if (!epicRef) return null;
+  const manifestCandidate = path.isAbsolute(epicRef)
+    ? epicRef
+    : epicRef.endsWith(".json")
+      ? path.join(root, epicRef)
+      : path.join(root, "docs", "sdlc", epicRef, "work-items.json");
+  if (!fs.existsSync(manifestCandidate)) {
+    // Also check epic_id-only if epicRef is an id
+    const sdlcDir = path.join(root, "docs", "sdlc");
+    if (!fs.existsSync(sdlcDir)) return null;
+    const match = fs
+      .readdirSync(sdlcDir, { withFileTypes: true })
+      .find(
+        (d) => d.isDirectory() && (d.name === String(epicRef) || d.name.startsWith(`${epicRef}-`)),
+      );
+    if (!match) return null;
+  }
+  return reconcileEpicPrEvent({
+    root,
+    epic: epicRef,
+    workItemId,
+    prScope,
+    outcome,
+    prNumber,
+  });
+}
+
+function readManifestMeta(root, epicRef) {
+  if (!epicRef) return null;
+  const candidates = [
+    path.isAbsolute(epicRef) ? epicRef : path.join(root, epicRef),
+    path.join(root, "docs", "sdlc", epicRef, "work-items.json"),
+  ];
+  for (const cand of candidates) {
+    if (fs.existsSync(cand) && fs.statSync(cand).isFile()) {
+      try {
+        return JSON.parse(fs.readFileSync(cand, "utf8"));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function reconcileClosedPrLocked({
+  root = REPO_ROOT,
+  stateDirs,
+  prNumber,
+  prFile = null,
+  repo = null,
+  ghRunner = null,
+}) {
   const targetPrFile = prFile || path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
-  let removedPendingPr = false;
+  let entry = null;
   if (fs.existsSync(targetPrFile)) {
-    fs.unlinkSync(targetPrFile);
-    removedPendingPr = true;
+    try {
+      entry = JSON.parse(fs.readFileSync(targetPrFile, "utf8"));
+    } catch {
+      entry = null;
+    }
+  }
+
+  let epicReconciled = null;
+  let statusReverted = false;
+  if (entry) {
+    const epicRef = resolveEpicRefForEntry({ root, entry });
+    const prScope =
+      entry.pr_scope ||
+      (entry.base_branch && String(entry.base_branch).startsWith("epic/")
+        ? "wi-to-epic"
+        : "wi-to-main");
+    epicReconciled = tryReconcileEpicState({
+      root,
+      epicRef,
+      workItemId: entry.work_item_id || null,
+      prScope,
+      outcome: "CLOSED",
+      prNumber,
+    });
+
+    const isWiToEpic =
+      prScope === "wi-to-epic" ||
+      (typeof entry.base_branch === "string" && entry.base_branch.startsWith("epic/"));
+    if (isWiToEpic && ghRunner && entry.canonical_target?.kind === "issue") {
+      const effectiveRepo = repo || entry.repo || null;
+      if (effectiveRepo) {
+        try {
+          applyIssueStatusLabels({
+            repo: effectiveRepo,
+            issueNumber: entry.canonical_target.number,
+            state: "in_progress",
+            ghRunner,
+            cwd: root,
+          });
+          statusReverted = true;
+        } catch {
+          // Best-effort label revert on close
+        }
+      }
+    }
   }
 
   let removedQueueItems = 0;
@@ -1517,11 +2044,20 @@ function reconcileClosedPrLocked({ stateDirs, prNumber, prFile = null }) {
     }
   }
 
+  // Remove pending-prs/pr-<N>.json LAST so interrupted runs can recover cleanly
+  let removedPendingPr = false;
+  if (fs.existsSync(targetPrFile)) {
+    fs.unlinkSync(targetPrFile);
+    removedPendingPr = true;
+  }
+
   return {
     status: "reconciled",
     prNumber,
     removedPendingPr,
     removedQueueItems,
+    epicReconciled,
+    statusReverted,
   };
 }
 
@@ -1536,23 +2072,44 @@ function reconcileClosedPrLocked({ stateDirs, prNumber, prFile = null }) {
  *   epicId?: string | null;
  *   slug?: string | null;
  *   workItemId?: string | null;
+ *   linkedWorkItemIssues?: Array<number | string>;
+ *   manifestPath?: string | null;
  * }} opts
  * @param {{ ghRunner?: Function }} [deps]
  * @returns {number[]} Issue numbers successfully updated.
  */
 export function checkOffWorkItemChecklists(
-  { root = REPO_ROOT, repo, targetIssue = null, epicId = null, slug = null, workItemId = null },
+  {
+    root = REPO_ROOT,
+    repo,
+    targetIssue = null,
+    epicId = null,
+    slug = null,
+    workItemId = null,
+    linkedWorkItemIssues = [],
+    manifestPath = null,
+  },
   { ghRunner = defaultGhRunner } = {},
 ) {
   const candidates = new Set();
   const parsedTarget = parseIssueRef(targetIssue);
   if (workItemId && parsedTarget) {
     candidates.add(parsedTarget);
-  } else if (!workItemId && epicId && slug) {
-    const manifestPath = path.join(root, "docs", "sdlc", `${epicId}-${slug}`, "work-items.json");
-    if (fs.existsSync(manifestPath)) {
+  } else {
+    for (const raw of linkedWorkItemIssues || []) {
+      const num = parseIssueRef(raw);
+      if (num) candidates.add(num);
+    }
+    const resolvedManifest = manifestPath
+      ? path.isAbsolute(manifestPath)
+        ? manifestPath
+        : path.join(root, manifestPath)
+      : epicId && slug
+        ? path.join(root, "docs", "sdlc", `${epicId}-${slug}`, "work-items.json")
+        : null;
+    if (resolvedManifest && fs.existsSync(resolvedManifest)) {
       try {
-        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+        const manifest = JSON.parse(fs.readFileSync(resolvedManifest, "utf8"));
         for (const wi of manifest?.work_items || []) {
           const num = parseIssueRef(wi?.github_issue);
           if (num) candidates.add(num);
@@ -1604,6 +2161,24 @@ export function checkOffWorkItemChecklists(
   return checkedOffIssues;
 }
 
+function clearStatusLabelsBestEffort({ repo, issueNumbers, ghRunner, root }) {
+  for (const raw of issueNumbers) {
+    const num = parseIssueRef(raw);
+    if (!num) continue;
+    try {
+      applyIssueStatusLabels({
+        repo,
+        issueNumber: num,
+        state: "clear",
+        ghRunner,
+        cwd: root,
+      });
+    } catch {
+      // Best-effort cleanup
+    }
+  }
+}
+
 function reconcileMergedPrLocked(
   {
     root,
@@ -1628,7 +2203,33 @@ function reconcileMergedPrLocked(
   const summary = distributedSummary ?? entry?.distributed_summary ?? null;
   const baseRefName = typeof prInfo?.baseRefName === "string" ? prInfo.baseRefName : null;
 
-  if (isEpicTargetPr(effectiveEntry, prInfo)) {
+  const phase = entry?.phase || fallbackMeta.phase || "build";
+  const epicId = entry?.epic_id ?? fallbackMeta.epicId ?? null;
+  const slug = entry?.slug ?? fallbackMeta.slug ?? null;
+  const workItemId = entry?.work_item_id ?? fallbackMeta.workItemId ?? null;
+  const epicRef = resolveEpicRefForEntry({ root, entry, fallbackMeta });
+  const manifest = readManifestMeta(root, epicRef);
+
+  const linkedWorkItemIssues = Array.isArray(entry?.linked_work_item_issues)
+    ? entry.linked_work_item_issues
+    : Array.isArray(fallbackMeta.linkedWorkItemIssues)
+      ? fallbackMeta.linkedWorkItemIssues
+      : [];
+  const parentEpicIssue = parseIssueRef(
+    entry?.parent_epic_issue ?? fallbackMeta.parentEpicIssue ?? manifest?.github_epic ?? null,
+  );
+
+  const prScope =
+    effectiveEntry.pr_scope ||
+    (isEpicTargetPr(effectiveEntry, prInfo)
+      ? "wi-to-epic"
+      : linkedWorkItemIssues.length > 0 || (!workItemId && epicId && phase === "build")
+        ? "epic-to-main"
+        : phase === "build" || workItemId
+          ? "wi-to-main"
+          : "spec-to-main");
+
+  if (prScope === "wi-to-epic" || isEpicTargetPr(effectiveEntry, prInfo)) {
     let evidenceAction = null;
     if (summary && typeof summary === "object") {
       const evRes = publishEvidence(
@@ -1637,11 +2238,11 @@ function reconcileMergedPrLocked(
           repo,
           prNumber,
           canonicalIssue: targetIssue,
-          epicId: entry?.epic_id ?? fallbackMeta.epicId ?? null,
-          slug: entry?.slug ?? fallbackMeta.slug ?? null,
-          phase: entry?.phase || fallbackMeta.phase || "build",
+          epicId,
+          slug,
+          phase,
           target: entry?.target ?? fallbackMeta.target ?? null,
-          workItemId: entry?.work_item_id ?? fallbackMeta.workItemId ?? null,
+          workItemId,
           tier: entry?.tier || fallbackMeta.tier || "standard",
           branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
           artifactPath: entry?.artifact_path ?? fallbackMeta.artifactPath ?? null,
@@ -1658,6 +2259,31 @@ function reconcileMergedPrLocked(
       }
       evidenceAction = evRes.action || evRes.status;
     }
+
+    const epicReconciled = tryReconcileEpicState({
+      root,
+      epicRef,
+      workItemId,
+      prScope: "wi-to-epic",
+      outcome: "MERGED",
+      prNumber,
+    });
+
+    const wiIssue = targetIssue ?? parseIssueRef(linkedWorkItemIssues[0]);
+    if (wiIssue) {
+      try {
+        applyIssueStatusLabels({
+          repo,
+          issueNumber: wiIssue,
+          state: "awaiting_epic_pr",
+          ghRunner,
+          cwd: root,
+        });
+      } catch {
+        // Best-effort status label update
+      }
+    }
+
     if (prFile && fs.existsSync(prFile)) {
       fs.unlinkSync(prFile);
     }
@@ -1666,17 +2292,92 @@ function reconcileMergedPrLocked(
       prNumber,
       scope: "epic",
       baseRefName,
-      prScope: effectiveEntry.pr_scope || null,
+      prScope: "wi-to-epic",
       target: null,
       milestoneId: null,
       evidenceAction,
+      epicReconciled,
     };
   }
 
-  const phase = entry?.phase || fallbackMeta.phase || "build";
-  const epicId = entry?.epic_id ?? fallbackMeta.epicId ?? null;
-  const slug = entry?.slug ?? fallbackMeta.slug ?? null;
-  const workItemId = entry?.work_item_id ?? fallbackMeta.workItemId ?? null;
+  if (prScope === "epic-to-main") {
+    const epicTargetIssue = parentEpicIssue ?? targetIssue;
+    const distRes = publishTelemetry(
+      {
+        root,
+        repo,
+        epicId,
+        slug,
+        phase,
+        gate: "distributed",
+        tier: entry?.tier || fallbackMeta.tier || "standard",
+        target: entry?.target ?? fallbackMeta.target ?? null,
+        workItemId: null,
+        issueNumber: epicTargetIssue,
+        prNumber,
+        branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
+        artifactPath: entry?.artifact_path ?? fallbackMeta.artifactPath ?? null,
+        commitSha: prInfo.mergeCommit?.oid || prInfo.headRefOid || null,
+        approvalStatus: "merged",
+        timestamp: prInfo.mergedAt || new Date().toISOString(),
+        ...(summary !== null && summary !== undefined ? { distributedGate: summary } : {}),
+        noFlush: true,
+        queueOnError: false,
+      },
+      { ghRunner },
+    );
+    if (distRes.status !== "published") {
+      throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
+    }
+
+    const epicReconciled = tryReconcileEpicState({
+      root,
+      epicRef,
+      workItemId: null,
+      prScope: "epic-to-main",
+      outcome: "MERGED",
+      prNumber,
+    });
+
+    const manifestWiIssues = (manifest?.work_items || [])
+      .map((w) => parseIssueRef(w?.github_issue))
+      .filter(Boolean);
+    const allWiIssues = [...new Set([...linkedWorkItemIssues, ...manifestWiIssues])];
+    clearStatusLabelsBestEffort({ repo, issueNumbers: allWiIssues, ghRunner, root });
+
+    const checkedOffIssues =
+      phase === "build"
+        ? checkOffWorkItemChecklists(
+            {
+              root,
+              repo,
+              targetIssue: epicTargetIssue,
+              epicId,
+              slug,
+              workItemId: null,
+              linkedWorkItemIssues: allWiIssues,
+              manifestPath: entry?.manifest_path ?? fallbackMeta.manifestPath ?? null,
+            },
+            { ghRunner },
+          )
+        : [];
+
+    if (prFile && fs.existsSync(prFile)) {
+      fs.unlinkSync(prFile);
+    }
+    return {
+      status: "reconciled",
+      prNumber,
+      scope: "main",
+      baseRefName,
+      prScope: "epic-to-main",
+      target: distRes.target,
+      milestoneId: distRes.record?.milestone_id || null,
+      evidenceAction: null,
+      checkedOffIssues,
+      epicReconciled,
+    };
+  }
 
   const distRes = publishTelemetry(
     {
@@ -1705,13 +2406,90 @@ function reconcileMergedPrLocked(
   if (distRes.status !== "published") {
     throw new Error(`Distributed telemetry publish returned status '${distRes.status}'`);
   }
+
+  if (targetIssue) {
+    clearStatusLabelsBestEffort({ repo, issueNumbers: [targetIssue], ghRunner, root });
+  }
+
   const checkedOffIssues =
     phase === "build"
       ? checkOffWorkItemChecklists(
-          { root, repo, targetIssue, epicId, slug, workItemId },
+          {
+            root,
+            repo,
+            targetIssue,
+            epicId,
+            slug,
+            workItemId,
+            manifestPath: entry?.manifest_path ?? fallbackMeta.manifestPath ?? null,
+          },
           { ghRunner },
         )
       : [];
+
+  let epicReconciled = null;
+  let parentEpicClosed = false;
+  let parentEpicMilestoneId = null;
+
+  if (prScope === "wi-to-main" && epicRef) {
+    epicReconciled = tryReconcileEpicState({
+      root,
+      epicRef,
+      workItemId,
+      prScope: "wi-to-main",
+      outcome: "MERGED",
+      prNumber,
+    });
+
+    if (epicReconciled?.updated && epicReconciled?.all_merged && parentEpicIssue) {
+      const closeRes = ghRunner(
+        [
+          "issue",
+          "close",
+          String(parentEpicIssue),
+          "--repo",
+          repo,
+          "--comment",
+          `All manifest Work Items merged to main (completed via PR #${prNumber}).`,
+        ],
+        { cwd: root },
+      );
+      if (closeRes?.status !== 0) {
+        throw new Error(
+          `gh issue close #${parentEpicIssue} failed: ${(closeRes?.stderr || "").trim() || "unknown error"}`,
+        );
+      }
+      parentEpicClosed = true;
+
+      const epicDistRes = publishTelemetry(
+        {
+          root,
+          repo,
+          epicId,
+          slug,
+          phase: "build",
+          gate: "distributed",
+          tier: entry?.tier || fallbackMeta.tier || "standard",
+          target: null,
+          workItemId: null,
+          issueNumber: parentEpicIssue,
+          prNumber,
+          branch: entry?.head_branch ?? fallbackMeta.branch ?? null,
+          artifactPath: entry?.artifact_path ?? fallbackMeta.artifactPath ?? null,
+          commitSha: prInfo.mergeCommit?.oid || prInfo.headRefOid || null,
+          approvalStatus: "merged",
+          timestamp: prInfo.mergedAt || new Date().toISOString(),
+          noFlush: true,
+          queueOnError: false,
+        },
+        { ghRunner },
+      );
+      if (epicDistRes.status === "published") {
+        parentEpicMilestoneId = epicDistRes.record?.milestone_id || null;
+      }
+    }
+  }
+
   if (prFile && fs.existsSync(prFile)) {
     fs.unlinkSync(prFile);
   }
@@ -1720,11 +2498,14 @@ function reconcileMergedPrLocked(
     prNumber,
     scope: "main",
     baseRefName,
-    prScope: effectiveEntry.pr_scope || null,
+    prScope,
     target: distRes.target,
     milestoneId: distRes.record?.milestone_id || null,
     evidenceAction: null,
     checkedOffIssues,
+    epicReconciled,
+    parentEpicClosed,
+    parentEpicMilestoneId,
   };
 }
 
@@ -1747,6 +2528,9 @@ function reconcileMergedPrLocked(
  *   branch?: string | null;
  *   artifactPath?: string | null;
  *   prScope?: string | null;
+ *   parentEpicIssue?: number | string | null;
+ *   linkedWorkItemIssues?: Array<number | string> | null;
+ *   manifestPath?: string | null;
  *   lockTtlMs?: number;
  * }} options
  * @param {{ ghRunner?: GhRunner }} [deps]
@@ -1795,6 +2579,9 @@ export function reconcileMergedPr(options, { ghRunner = defaultGhRunner } = {}) 
           branch: options.branch ?? null,
           artifactPath: options.artifactPath ?? null,
           prScope: options.prScope ?? null,
+          parentEpicIssue: options.parentEpicIssue ?? null,
+          linkedWorkItemIssues: options.linkedWorkItemIssues ?? null,
+          manifestPath: options.manifestPath ?? null,
         },
       },
       { ghRunner },
@@ -1805,12 +2592,11 @@ export function reconcileMergedPr(options, { ghRunner = defaultGhRunner } = {}) 
 }
 
 /**
- * Reconcile an unmerged `CLOSED` PR under `.flush.lock`, removing pending-pr and unsent
- * distributed queue items while preserving `local` telemetry (`pr-listen.mjs`).
- *
- * @param {{ root?: string; prNumber: number | string; lockTtlMs?: number }} options
+ * Reconcile an unmerged `CLOSED` PR under `.flush.lock`, reverting epic state if tracked,
+ * removing unsent distributed queue items while preserving `local` telemetry, and removing
+ * `pending-prs/pr-<N>.json` last (`pr-listen.mjs`).
  */
-export function reconcileClosedPr(options) {
+export function reconcileClosedPr(options, { ghRunner = defaultGhRunner } = {}) {
   const root = options.root || REPO_ROOT;
   const prNumber = parseIssueRef(options.prNumber);
   if (prNumber === null) {
@@ -1830,7 +2616,13 @@ export function reconcileClosedPr(options) {
     };
   }
   try {
-    return reconcileClosedPrLocked({ stateDirs, prNumber });
+    return reconcileClosedPrLocked({
+      root,
+      stateDirs,
+      prNumber,
+      repo: options.repo || null,
+      ghRunner,
+    });
   } finally {
     lock.release();
   }
@@ -1853,6 +2645,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       status: "noop",
       created: [],
       patched: [],
+      statusUpdated: [],
       flushed: [],
       reconciledMerged: [],
       reconciledClosed: [],
@@ -1872,6 +2665,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       lockHolder: lock.lockHolder || null,
       created: [],
       patched: [],
+      statusUpdated: [],
       flushed: [],
       reconciledMerged: [],
       reconciledClosed: [],
@@ -1882,6 +2676,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
 
   const created = [];
   const patched = [];
+  const statusUpdated = [];
   const flushed = [];
   const reconciledMerged = [];
   const reconciledClosed = [];
@@ -1892,12 +2687,14 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
     const wt = getGitWorktreeContext(root);
     const queueFiles = listQueueFiles(stateDirs.queueDir);
     const createItems = [];
+    const statusItems = [];
     const publishItems = [];
 
     for (const fp of queueFiles) {
       try {
         const parsed = JSON.parse(fs.readFileSync(fp, "utf8"));
         if (parsed?.type === "create-issue") createItems.push({ fp, item: parsed });
+        else if (parsed?.type === "issue-status") statusItems.push({ fp, item: parsed });
         else if (parsed?.type === "publish-telemetry") publishItems.push({ fp, item: parsed });
       } catch (err) {
         failed.push({
@@ -1998,7 +2795,76 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       }
     }
 
-    // 2. Reconcile tracked pending PRs (MERGED -> baseRefName/pr_scope-aware; CLOSED -> discard distributed; OPEN -> keep)
+    // 2. Process coalesced issue-status items (latest desired state per issue/target_key)
+    statusItems.sort((a, b) => {
+      const tsA = String(a.item.updated_at || a.item.created_at || "");
+      const tsB = String(b.item.updated_at || b.item.created_at || "");
+      return tsA.localeCompare(tsB);
+    });
+    const coalescedStatusMap = new Map();
+    for (const entry of statusItems) {
+      let issueNum = parseIssueRef(entry.item.issue_number);
+      if (issueNum === null && entry.item.target_key) {
+        const resolved = resolveTargetFromLocalState({
+          targetKey: entry.item.target_key,
+          stateDirs,
+        });
+        if (resolved?.kind === "issue") issueNum = resolved.number;
+      }
+      const coalesceKey =
+        issueNum !== null
+          ? `issue:${issueNum}`
+          : entry.item.target_key
+            ? `key:${entry.item.target_key}`
+            : `id:${entry.item.id}`;
+      const prev = coalescedStatusMap.get(coalesceKey);
+      if (prev && fs.existsSync(prev.fp)) {
+        try {
+          fs.unlinkSync(prev.fp);
+        } catch {
+          // ignore
+        }
+      }
+      coalescedStatusMap.set(coalesceKey, { ...entry, resolvedIssueNumber: issueNum });
+    }
+
+    for (const { fp, item, resolvedIssueNumber } of coalescedStatusMap.values()) {
+      if (resolvedIssueNumber === null) continue; // Wait for create-issue resolution
+      try {
+        const repo = item.repo || resolveRepoSlug(root, options.repo || null);
+        const applied = applyIssueStatusLabels({
+          repo,
+          issueNumber: resolvedIssueNumber,
+          state: item.state,
+          ghRunner,
+          cwd: root,
+        });
+        fs.unlinkSync(fp);
+        statusUpdated.push({
+          id: item.id,
+          issueNumber: resolvedIssueNumber,
+          state: item.state,
+          addedLabels: applied.addedLabels,
+          removedLabels: applied.removedLabels,
+        });
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        writeJsonAtomic(fp, {
+          ...item,
+          attempts: (item.attempts || 0) + 1,
+          last_error: errMsg,
+          last_attempt_at: new Date().toISOString(),
+        });
+        failed.push({
+          id: item.id,
+          type: "issue-status",
+          issueNumber: resolvedIssueNumber,
+          error: errMsg,
+        });
+      }
+    }
+
+    // 3. Reconcile tracked pending PRs (MERGED -> pr_scope-aware; CLOSED -> revert + discard distributed; OPEN -> keep)
     const closedPrNumbers = new Set();
     for (const prFile of listPendingPrFiles(stateDirs.pendingPrsDir)) {
       let entry;
@@ -2029,11 +2895,12 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
             target: rec.target,
             milestoneId: rec.milestoneId,
             scope: rec.scope,
+            prScope: rec.prScope,
             baseRefName: rec.baseRefName,
           });
         } else if (state === "CLOSED") {
           closedPrNumbers.add(prNum);
-          reconcileClosedPrLocked({ stateDirs, prNumber: prNum, prFile });
+          reconcileClosedPrLocked({ root, stateDirs, prNumber: prNum, prFile, repo, ghRunner });
           reconciledClosed.push({ prNumber: prNum });
         }
       } catch (err) {
@@ -2042,7 +2909,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       }
     }
 
-    // 3. Process publish-telemetry items in chronological order
+    // 4. Process publish-telemetry items in chronological order
     const config = loadTelemetryConfig(root);
     for (const { fp, item } of publishItems) {
       // Discard unsent queued distributed-gate records for PRs closed without merging (AC-001)
@@ -2129,6 +2996,7 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
       status: "ok",
       created,
       patched,
+      statusUpdated,
       flushed,
       reconciledMerged,
       reconciledClosed,
@@ -2140,12 +3008,6 @@ export function flushQueue(options = {}, { ghRunner = defaultGhRunner } = {}) {
   }
 }
 
-/**
- * Inspect pending telemetry queue depth, failed items, placeholder patches, and tracked PRs
- * for informational `doctor.mjs` and `loop` router status reporting.
- *
- * @param {string} [root]
- */
 export function getTelemetryQueueStatus(root = REPO_ROOT) {
   const stateDirs = resolveSharedStateDirs(root);
   const queueFiles = listQueueFiles(stateDirs.queueDir);
@@ -2290,6 +3152,17 @@ export function publishTelemetry(options, { ghRunner = defaultGhRunner } = {}) {
   const approvalStatus =
     options.approvalStatus ||
     (gate === "distributed" ? "merged" : prNumber ? "approved_with_pr" : "approved");
+
+  if (approvalStatus === "plan_authorized") {
+    assertPlanAuthorized({
+      root,
+      phase,
+      tier,
+      planPath: options.planPath || options.artifactPath || null,
+      epicId,
+      slug,
+    });
+  }
 
   const canonicalTargetForValidation = resolvedTarget || {
     kind: routing.targetKey?.startsWith("branch:") ? "pr" : "issue",
@@ -2540,6 +3413,112 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
       fileData.distributedSummary ?? fileData.distributed_gate ?? null,
     ) ?? null;
 
+  const epicId = options.epicId ?? fileData.epicId ?? null;
+  const slug = options.slug ?? fileData.slug ?? null;
+  const workItemId = options.workItemId || fileData.workItemId || null;
+
+  const prScope = options.prScope ?? fileData.prScope ?? fileData.pr_scope ?? null;
+  if (prScope !== null && !VALID_PR_SCOPES.has(prScope)) {
+    throw new Error(
+      `Invalid --pr-scope '${prScope}': expected one of ${[...VALID_PR_SCOPES].join(", ")}`,
+    );
+  }
+  const baseBranch = options.baseBranch ?? fileData.baseBranch ?? fileData.base_branch ?? null;
+
+  let manifestPath =
+    options.manifestPath ?? fileData.manifestPath ?? fileData.manifest_path ?? null;
+  if (!manifestPath && epicId && slug) {
+    const autoRel = path.join("docs", "sdlc", `${epicId}-${slug}`, "work-items.json");
+    if (fs.existsSync(path.join(root, autoRel))) {
+      manifestPath = autoRel;
+    }
+  }
+  const manifest = manifestPath ? readManifestMeta(root, manifestPath) : null;
+  const branchMode = options.branchMode ?? fileData.branchMode ?? manifest?.branch_mode ?? null;
+
+  // Validate --pr-scope and --base against declared branch mode
+  if (prScope === "wi-to-epic") {
+    if (branchMode === "trunk") {
+      throw new Error("pr_scope 'wi-to-epic' is invalid for trunk branch_mode");
+    }
+    if (baseBranch !== null && !baseBranch.startsWith("epic/")) {
+      throw new Error(
+        `Invalid --base '${baseBranch}' for pr_scope 'wi-to-epic' (expected epic/<num>-<slug>)`,
+      );
+    }
+    if (baseBranch !== null && manifest?.epic_branch && baseBranch !== manifest.epic_branch) {
+      throw new Error(
+        `Invalid --base '${baseBranch}': does not match manifest epic_branch '${manifest.epic_branch}'`,
+      );
+    }
+  } else if (prScope === "epic-to-main") {
+    if (branchMode === "trunk") {
+      throw new Error("pr_scope 'epic-to-main' is invalid for trunk branch_mode");
+    }
+    if (baseBranch !== null && baseBranch !== "main") {
+      throw new Error(
+        `Invalid --base '${baseBranch}' for pr_scope 'epic-to-main' (expected 'main')`,
+      );
+    }
+  } else if (prScope === "wi-to-main") {
+    if (branchMode === "epic") {
+      throw new Error(
+        "pr_scope 'wi-to-main' is invalid for epic branch_mode (use wi-to-epic or epic-to-main)",
+      );
+    }
+    if (baseBranch !== null && baseBranch !== "main") {
+      throw new Error(`Invalid --base '${baseBranch}' for pr_scope 'wi-to-main' (expected 'main')`);
+    }
+  } else if (prScope === "spec-to-main") {
+    if (baseBranch !== null && baseBranch !== "main") {
+      throw new Error(
+        `Invalid --base '${baseBranch}' for pr_scope 'spec-to-main' (expected 'main')`,
+      );
+    }
+  } else if (baseBranch !== null && branchMode === "trunk" && baseBranch.startsWith("epic/")) {
+    throw new Error(`Invalid --base '${baseBranch}' for trunk branch_mode (expected 'main')`);
+  }
+
+  const rawLinkedIssues = Array.isArray(options.linkedWorkItemIssues)
+    ? options.linkedWorkItemIssues
+    : Array.isArray(fileData.linkedWorkItemIssues)
+      ? fileData.linkedWorkItemIssues
+      : Array.isArray(fileData.linked_work_item_issues)
+        ? fileData.linked_work_item_issues
+        : [];
+  const manifestLinkedIssues =
+    prScope === "epic-to-main" &&
+    rawLinkedIssues.length === 0 &&
+    Array.isArray(manifest?.work_items)
+      ? manifest.work_items.map((w) => w?.github_issue).filter(Boolean)
+      : [];
+  const linkedWorkItemIssues = [
+    ...new Set([...rawLinkedIssues, ...manifestLinkedIssues].map(parseIssueRef).filter(Boolean)),
+  ];
+
+  const parentEpicIssue = parseIssueRef(
+    options.parentEpicIssue ??
+      fileData.parentEpicIssue ??
+      fileData.parent_epic_issue ??
+      manifest?.github_epic ??
+      null,
+  );
+
+  let epicReceipt = options.epicReceipt ?? fileData.epicReceipt ?? null;
+  if (!epicReceipt && prScope === "epic-to-main") {
+    const epicRef = manifestPath || (epicId && slug ? `${epicId}-${slug}` : epicId);
+    if (epicRef) {
+      try {
+        const statePaths = resolveEpicStatePaths(root, epicId || manifest?.epic_id || null);
+        if (!statePaths.statePath || fs.existsSync(statePaths.statePath)) {
+          epicReceipt = buildEpicReceipt({ root, epic: epicRef, format: "evidence-json" });
+        }
+      } catch {
+        // Ignore if epic state is not initialized on disk
+      }
+    }
+  }
+
   const payload = {
     canonicalIssue,
     acVerifications,
@@ -2549,6 +3528,7 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
     deferredItems,
     proofRefs,
     ...(distributedSummary ? { distributedSummary } : {}),
+    ...(epicReceipt ? { epicReceipt } : {}),
   };
 
   const body = renderEvidenceComment(payload);
@@ -2583,7 +3563,6 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
 
   const stateDirs = resolveSharedStateDirs(root);
   const headBranch = options.branch || fileData.branch || null;
-  const workItemId = options.workItemId || fileData.workItemId || null;
 
   // Register/update tracked open PR in shared .loop-studio/pending-prs/
   const prTrackerPath = path.join(stateDirs.pendingPrsDir, `pr-${prNumber}.json`);
@@ -2596,21 +3575,34 @@ export function publishEvidence(options, { ghRunner = defaultGhRunner } = {}) {
         existingTracker = {};
       }
     }
-    const prScope = options.prScope ?? fileData.prScope ?? existingTracker.pr_scope ?? null;
-    const baseBranch =
-      options.baseBranch ?? fileData.baseBranch ?? existingTracker.base_branch ?? null;
+    const effectivePrScope = prScope ?? existingTracker.pr_scope ?? null;
+    const effectiveBaseBranch = baseBranch ?? existingTracker.base_branch ?? null;
+    const effectiveLinkedIssues =
+      linkedWorkItemIssues.length > 0
+        ? linkedWorkItemIssues
+        : Array.isArray(existingTracker.linked_work_item_issues)
+          ? existingTracker.linked_work_item_issues
+          : [];
+    const effectiveParentEpicIssue = parentEpicIssue ?? existingTracker.parent_epic_issue ?? null;
+    const effectiveManifestPath = manifestPath ?? existingTracker.manifest_path ?? null;
+
     writeJsonAtomic(prTrackerPath, {
       pr_number: prNumber,
       repo,
       head_branch: headBranch,
-      ...(baseBranch ? { base_branch: baseBranch } : {}),
-      ...(prScope ? { pr_scope: prScope } : {}),
+      ...(effectiveBaseBranch ? { base_branch: effectiveBaseBranch } : {}),
+      ...(effectivePrScope ? { pr_scope: effectivePrScope } : {}),
+      ...(effectiveLinkedIssues.length > 0
+        ? { linked_work_item_issues: effectiveLinkedIssues }
+        : {}),
+      ...(effectiveParentEpicIssue ? { parent_epic_issue: effectiveParentEpicIssue } : {}),
+      ...(effectiveManifestPath ? { manifest_path: effectiveManifestPath } : {}),
       ...(distributedSummary ? { distributed_summary: distributedSummary } : {}),
       canonical_target: canonicalIssue
         ? { kind: "issue", number: canonicalIssue }
         : { kind: "pr", number: prNumber },
-      epic_id: options.epicId ?? fileData.epicId ?? null,
-      slug: options.slug ?? fileData.slug ?? null,
+      epic_id: epicId,
+      slug,
       phase: options.phase || fileData.phase || "build",
       target: options.target ?? fileData.target ?? null,
       work_item_id: workItemId,
@@ -2690,6 +3682,7 @@ function parseCliArgs(argv) {
     guard: [],
     proof: [],
     label: [],
+    "linked-wi-issue": [],
   };
   const multiFlags = new Set([
     "guard-results",
@@ -2701,6 +3694,7 @@ function parseCliArgs(argv) {
     "guard",
     "proof",
     "label",
+    "linked-wi-issue",
   ]);
 
   for (let i = 0; i < argv.length; i++) {
@@ -2750,6 +3744,7 @@ function printHelp() {
       "  node harness/scripts/ticket-telemetry.mjs file-issue --kind <epic|work-item> --artifact <docs/sdlc/...> --key <epic:id|wi:id> --title <text> [--wi <WI-id>] [--body <text> | --body-file <path>] [--label <l>...] [--repo <owner/name>] [--queue-only] [--force] [--no-flush] [--dry-run]",
       "  node harness/scripts/ticket-telemetry.mjs publish --phase <p> --gate <local|distributed> --tier <t> [--epic <id>] [--slug <s>] [--target <t>] [--wi <id>] [--issue <num>] [--pr <num>] [--target-key <key>] [--branch <name>] [--artifact <path>] [--commit <sha>] [--rev <rev>] [--tool <name>] [--session-model <m>] [--reviewer-model <m>...] [--lens <id>...] [--rounds <n>] [--jev-result <path>] [--route-result <path>] [--guard-results <path>...] [--checks-json <path>] [--distributed-summary <path>] [--deferred <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
       "  node harness/scripts/ticket-telemetry.mjs evidence --pr <num> [--canonical-issue <num>] [--branch <name>] [--wi <id>] [--epic <id>] [--slug <s>] [--phase <p>] [--target <t>] [--tier <t>] [--artifact <path>] [--evidence-json <path>] [--distributed-summary <path>] [--ac <AC-ID=verification>...] [--check <text>...] [--guard <text>...] [--checks-json <path>] [--guard-results <path>...] [--lens-summary <text>] [--deferred <text>...] [--proof <text>...] [--repo <owner/name>] [--no-flush] [--dry-run]",
+      "  node harness/scripts/ticket-telemetry.mjs status --issue <num> --state <in_progress|awaiting_epic_pr|clear> [--plan <path>] [--approval-status plan_authorized] [--phase <p>] [--tier <t>] [--epic <id>] [--slug <s>] [--target-key <key>] [--repo <owner/name>] [--no-flush] [--dry-run]",
       "  node harness/scripts/ticket-telemetry.mjs flush [--repo <owner/name>]",
     ].join("\n"),
   );
@@ -2819,6 +3814,23 @@ if (isMain) {
         inputTokens: parseOptionalNonNegNumber(args["input-tokens"], "input-tokens"),
         outputTokens: parseOptionalNonNegNumber(args["output-tokens"], "output-tokens"),
         approvalStatus: args["approval-status"] || null,
+        planPath: args.plan || null,
+        repo: args.repo || null,
+        noFlush: Boolean(args["no-flush"]),
+        dryRun: Boolean(args["dry-run"]),
+      });
+    } else if (cmd === "status") {
+      result = updateIssueStatus({
+        issueNumber: args.issue || null,
+        targetKey: args["target-key"] || null,
+        state: args.state,
+        planPath: args.plan || null,
+        artifactPath: args.artifact || null,
+        approvalStatus: args["approval-status"] || null,
+        phase: args.phase || "build",
+        tier: args.tier || "standard",
+        epicId: args.epic || null,
+        slug: args.slug || null,
         repo: args.repo || null,
         noFlush: Boolean(args["no-flush"]),
         dryRun: Boolean(args["dry-run"]),
@@ -2837,6 +3849,12 @@ if (isMain) {
         artifactPath: args.artifact || null,
         evidenceJsonPath: args["evidence-json"] || null,
         distributedSummaryPath: args["distributed-summary"] || null,
+        prScope: args["pr-scope"] || null,
+        baseBranch: args.base || null,
+        linkedWorkItemIssues:
+          args["linked-wi-issue"].length > 0 ? args["linked-wi-issue"] : undefined,
+        parentEpicIssue: args["parent-epic-issue"] || null,
+        manifestPath: args.manifest || null,
         acVerifications: args.ac.length > 0 ? args.ac.map(parseAcFlag) : undefined,
         deterministicChecks: args.check.length > 0 ? args.check : undefined,
         guardOutcomes: args.guard.length > 0 ? args.guard : undefined,

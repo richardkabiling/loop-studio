@@ -670,4 +670,123 @@ describe("TypeSafe AI / Jev primary triage cascade (axis-1to1)", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("evaluates findings with bounded concurrency in exact workingFindings order and aborts atomically on api_error", async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-jev-conc-"));
+    try {
+      const artifact = path.join(tmp, "design.md");
+      const traceDir = path.join(tmp, "traces");
+      fs.writeFileSync(artifact, "# Design\nSome artifact text.\n");
+
+      const findings = [1, 2, 3, 4, 5, 6].map((n) => ({
+        id: `F-${n}`,
+        lens: n <= 3 ? "local-safety-isolation" : "architecture-boundaries",
+        location: `Line ${n}`,
+        issue: `Issue ${n}`,
+        evidence: "Some artifact text.",
+        impact: "Impact",
+        resolution_criteria: "Fix",
+      }));
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const delays: Record<string, number> = {
+        "Line 1": 50,
+        "Line 2": 10,
+        "Line 3": 35,
+        "Line 4": 5,
+        "Line 5": 25,
+        "Line 6": 15,
+      };
+
+      const orderedClient = {
+        systemOne: async (req: { state: { review_finding: { location: string } } }) => {
+          inFlight += 1;
+          if (inFlight > maxInFlight) maxInFlight = inFlight;
+          const loc = req.state.review_finding.location;
+          await new Promise((resolve) => setTimeout(resolve, delays[loc] ?? 10));
+          inFlight -= 1;
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 50, output_tokens: 0 },
+            answers: makeAnswers(),
+          };
+        },
+      };
+
+      const res = await triageFindingsWithJev({
+        phaseId: "design",
+        artifactPath: artifact,
+        findings,
+        concurrency: 2,
+        traceDir: null,
+        client: orderedClient,
+      });
+
+      expect(maxInFlight).toBe(2);
+      expect(res.settled.map((s: { id: string }) => s.id)).toEqual([
+        "F-1",
+        "F-2",
+        "F-3",
+        "F-4",
+        "F-5",
+        "F-6",
+      ]);
+      expect(res.records.map((r: { id: string }) => r.id)).toEqual([
+        "F-1",
+        "F-2",
+        "F-3",
+        "F-4",
+        "F-5",
+        "F-6",
+      ]);
+
+      // Atomic api_error abort: F-2 fails fast, F-1 in-flight settles, F-3..F-6 are NOT dispatched
+      const dispatched: string[] = [];
+      const abortClient = {
+        systemOne: async (req: { state: { review_finding: { location: string } } }) => {
+          const loc = req.state.review_finding.location;
+          dispatched.push(loc);
+          if (loc === "Line 2") {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            throw new Error("boom-rate-limit");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return {
+            model: "jev-mock",
+            usage: { input_tokens: 50, output_tokens: 0 },
+            answers: makeAnswers(),
+          };
+        },
+      };
+
+      const aborted = await triageFindingsWithJev({
+        phaseId: "design",
+        artifactPath: artifact,
+        findings,
+        concurrency: 2,
+        traceDir,
+        client: abortClient,
+      });
+
+      expect(aborted.fallbackReason).toContain("api_error: boom-rate-limit");
+      expect(aborted.settled).toEqual([]);
+      expect(aborted.escalated.map((f: { id: string }) => f.id)).toEqual([
+        "F-1",
+        "F-2",
+        "F-3",
+        "F-4",
+        "F-5",
+        "F-6",
+      ]);
+      // Only the initial 2 concurrent slots should have been dispatched before abort
+      expect(dispatched).toEqual(["Line 1", "Line 2"]);
+      // Partial trace for F-1 (which settled while in-flight) is recorded and written
+      expect(aborted.records.map((r: { id: string }) => r.id)).toEqual(["F-1"]);
+      expect(aborted.traceFile).toBeTruthy();
+      expect(fs.readdirSync(traceDir).some((f) => f.endsWith("-design.jsonl"))).toBe(true);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });

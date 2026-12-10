@@ -521,7 +521,9 @@ export const TELEMETRY_SCHEMA_V1 = {
       additionalProperties: false,
       required: ["status", "gate", "timestamp"],
       properties: {
-        status: { enum: ["approved", "approved_with_pr", "merged", "pr_opened"] },
+        status: {
+          enum: ["approved", "approved_with_pr", "merged", "pr_opened", "plan_authorized"],
+        },
         gate: { enum: ["local", "distributed"] },
         timestamp: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
       },

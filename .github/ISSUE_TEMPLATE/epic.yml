@@ -15,8 +15,8 @@ body:
     attributes:
       label: Branch Mode
       options:
-        - trunk (default — wi/* PRs merge directly to main)
-        - epic (opt-in — coupled intermediate state via epic/* branch)
+        - epic (default — coupled intermediate state via epic/* branch)
+        - trunk (opt-in — wi/* PRs merge directly to main)
     validations:
       required: true
   - type: textarea

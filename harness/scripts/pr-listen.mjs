@@ -778,7 +778,7 @@ export async function listenPr(
 
     // 2. closed (immediate) — release pr-<N>.lock BEFORE calling ticket-telemetry.mjs
     if (pr.state === "CLOSED") {
-      const rec = reconcileClosedPr({ root, prNumber });
+      const rec = reconcileClosedPr({ root, prNumber, repo }, { ghRunner });
       if (rec?.status === "locked") {
         return {
           status: "reconciliation_locked",

@@ -762,3 +762,100 @@ diff --git a/src/strategy.ts b/src/strategy.ts
     }
   });
 });
+
+describe("Bounded-concurrency test guard (jev-test-guard)", () => {
+  it("evaluates multi-file test diffs with bounded concurrency in exact diff order and preserves independent per-chunk fallback", async () => {
+    const multiTestDiff = [1, 2, 3, 4, 5]
+      .map(
+        (n) =>
+          `diff --git a/tests/harness/file${n}.test.ts b/tests/harness/file${n}.test.ts\n--- a/tests/harness/file${n}.test.ts\n+++ b/tests/harness/file${n}.test.ts\n@@ -1,1 +1,1 @@\n-expect(${n}).toBe(${n});\n+expect(${n}).toBe(${n + 1});`,
+      )
+      .join("\n");
+
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const delays: Record<string, number> = {
+      "tests/harness/file1.test.ts": 50,
+      "tests/harness/file2.test.ts": 10,
+      "tests/harness/file3.test.ts": 35,
+      "tests/harness/file4.test.ts": 5,
+      "tests/harness/file5.test.ts": 25,
+    };
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-guard-conc-"));
+    try {
+      const res = await checkTestGuardWithJev({
+        diff: multiTestDiff,
+        concurrency: 2,
+        traceDir: tmp,
+        client: {
+          systemOne: async (req: { state: { file: string } }) => {
+            inFlight += 1;
+            if (inFlight > maxInFlight) maxInFlight = inFlight;
+            await new Promise((resolve) => setTimeout(resolve, delays[req.state.file] ?? 10));
+            inFlight -= 1;
+            if (req.state.file === "tests/harness/file2.test.ts") {
+              throw new Error("chunk-2-timeout");
+            }
+            return {
+              model: "jev-mock",
+              usage: { input_tokens: 100, output_tokens: 10 },
+              answers: {
+                guard_choice: {
+                  choice: "safe_test_change",
+                  probabilities: {
+                    safe_test_change: 0.96,
+                    spec_aligned_update: 0.02,
+                    weakened_or_unjustified: 0.02,
+                  },
+                },
+                test_proportionality_choice: {
+                  choice: "proportional_tests",
+                  probabilities: {
+                    proportional_tests: 0.95,
+                    borderline_test_overhead: 0.03,
+                    over_engineered_tests: 0.02,
+                  },
+                },
+              },
+            };
+          },
+        },
+      });
+
+      expect(maxInFlight).toBe(2);
+      expect(res.filesChecked).toBe(5);
+      expect(res.verdict).toBe("warn");
+      expect(res.results.map((r: { file: string }) => r.file)).toEqual([
+        "tests/harness/file1.test.ts",
+        "tests/harness/file2.test.ts",
+        "tests/harness/file3.test.ts",
+        "tests/harness/file4.test.ts",
+        "tests/harness/file5.test.ts",
+      ]);
+      expect(res.results[1]?.verdict).toBe("fallback_warn");
+      expect(res.results[1]?.fallbackReason).toContain("chunk-2-timeout");
+      expect(res.results[0]?.verdict).toBe("allow");
+      expect(res.results[2]?.verdict).toBe("allow");
+      expect(res.results[3]?.verdict).toBe("allow");
+      expect(res.results[4]?.verdict).toBe("allow");
+
+      const traceFiles = fs.readdirSync(tmp).filter((f) => f.endsWith("-test-guard.jsonl"));
+      expect(traceFiles).toHaveLength(1);
+      const traceFile = traceFiles[0] ?? "";
+      const traceLines = fs
+        .readFileSync(path.join(tmp, traceFile), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(traceLines.map((r: { file: string }) => r.file)).toEqual([
+        "tests/harness/file1.test.ts",
+        "tests/harness/file3.test.ts",
+        "tests/harness/file4.test.ts",
+        "tests/harness/file5.test.ts",
+      ]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

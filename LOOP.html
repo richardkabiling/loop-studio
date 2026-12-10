@@ -1003,7 +1003,7 @@
       <div class="panel">
         <!-- SVG Loop Diagram -->
         <div class="diagram-frame" tabindex="0" role="region" aria-label="Scrollable SDLC loop diagram">
-          <svg role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, each following Frontier Exploration (GRAPES), Authoring, Local Gate, and Distributed Gate, with post-approval Epic filing after Intent, post-approval Work Item filing after Plan, and a fast-track shortcut from Routine, Expedited, or Emergency directly to Build." viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
+          <svg role="img" aria-label="Flow diagram of the 5-phase SDLC loop from Intent through Design, Plan, Build, and Improve, each following Frontier Exploration (GRAPES), Authoring, Local Gate, and Distributed Gate, with post-approval Epic filing after Intent, post-approval Work Item filing after Plan, and a fast-track shortcut from Routine, Expedited, or Emergency directly to Build (epic/* default plus wi/* worktrees and consolidated PR + CI for standard epics; wi/* to main for standalone and fast-tier builds)." viewBox="0 0 1140 210" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                 <path d="M 0 1 L 10 5 L 0 9 z" fill="#525c6b" />
@@ -1052,9 +1052,9 @@
 
             <!-- Phase 4: Build -->
             <rect x="710" y="58" width="182" height="84" rx="10" fill="#fcebf3" stroke="#be185d" stroke-width="2" />
-            <text x="724" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">PHASE 4 · PER WORK ITEM</text>
+            <text x="724" y="80" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">PHASE 4 · DAG / PER WI</text>
             <text x="724" y="102" font-family="ui-sans-serif, system-ui, sans-serif" font-size="17" font-weight="800" fill="#161b22">4. Build</text>
-            <text x="724" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">wi/* branch + PR + CI</text>
+            <text x="724" y="122" font-family="ui-monospace, monospace" font-size="10.5" fill="#525c6b">epic/* + wi/* + PR + CI</text>
 
             <!-- Phase 5: Improve -->
             <rect x="940" y="58" width="182" height="84" rx="10" fill="#eef2f6" stroke="#334155" stroke-width="2" />
@@ -1146,6 +1146,7 @@
             </ul>
             <div class="phase-footer">
               <strong>Checks:</strong> <code>lint:artifacts</code>, <code>lint:docs-truth</code>, <code>lint:secrets</code><br />
+              <strong>Branching &amp; DAG:</strong> quiet <code>epic</code> default (<code>epic/&lt;num&gt;-&lt;slug&gt;</code>, no branch grill unless <code>trunk</code> opt-in); dynamic <code>depends_on[]</code> + <code>owned_paths[]</code> (retires mandatory wave barriers)<br />
               <strong>Lenses (max 5):</strong> traceability, dependencies-parallelism, slicing-agent-readiness, verification-shippability<br />
               <strong>Post-approval:</strong> file WI child issues (<code>telemetry:file-issue</code>) + publish <code>gate: local</code> telemetry to Epic
             </div>
@@ -1157,8 +1158,8 @@
               <span class="phase-skill">loop-build</span>
             </div>
             <div class="phase-meta">
-              <span><strong>Session tier:</strong> <code>author</code> · <strong>Per Work Item</strong></span>
-              <span><strong>Output:</strong> PR on <code>wi/&lt;num&gt;-&lt;slug&gt;</code></span>
+              <span><strong>Session tier:</strong> <code>orchestrator</code> / <code>author</code></span>
+              <span><strong>Output:</strong> <code>epic/&lt;num&gt;-&lt;slug&gt;</code> PR (default) | <code>wi/*</code> PR</span>
             </div>
             <ul class="step-list">
               <li class="step-row"><span class="step-name">1. Frontier Expl.</span><span class="badge badge-empty">empty*</span></li>
@@ -1167,9 +1168,9 @@
               <li class="step-row"><span class="step-name">4. Dist. Gate</span><span class="badge badge-req">required PR+CI</span></li>
             </ul>
             <div class="phase-footer">
-              <strong>Checks:</strong> <code>check:tier0</code>, <code>test:tier1</code><br />
-              <strong>Lenses (max 5):</strong> spec-behavioral-correctness + target lenses · <em>*optional brief confirm on fast tiers</em><br />
-              <strong>Telemetry &amp; PR:</strong> <code>gate: local</code> to WI Issue (PR fallback if ticketless), managed PR evidence, bounded <code>pr-listen.mjs</code>, <code>gate: distributed</code> on <code>main</code> merge
+              <strong>Dual entrypoints:</strong> <code>loop-build &lt;epic&gt;</code> (dynamic DAG + path leasing, immediate per-WI local gate, serial squash + moved-tip re-verify + incremental <code>epic/*</code> push, single consolidated PR) vs. <code>loop-build &lt;work item&gt;</code> / fast-tier (manual approval: <code>Approve</code> onto <code>epic/*</code>, <code>Approve with PR</code> <code>wi/*</code>→<code>epic/*</code>, or <code>trunk</code> <code>wi/*</code>→<code>main</code> PR-only)<br />
+              <strong>Checks &amp; Lenses:</strong> <code>check:tier0</code>, <code>test:tier1</code>; spec-behavioral-correctness + target lenses (max 5) · <em>*brief confirm on fast tiers</em><br />
+              <strong>Telemetry &amp; PR:</strong> <code>status:in-progress</code> / <code>status:awaiting-epic-pr</code>, <code>plan_authorized</code> local telemetry, bounded <code>pr-listen.mjs</code>, <code>gate: distributed</code> on <code>main</code> merge
             </div>
           </article>
 
@@ -1204,7 +1205,7 @@
           <span class="section-num">Section 02 · Risk Classification</span>
           <h2 id="h-tiers-floors">Change Tiers &amp; Path Floors</h2>
           <p class="section-desc">
-            Changes enter through <code>/loop</code> and are classified by risk and urgency. Sensitive paths automatically enforce a <code>standard</code> floor regardless of claimed tier.
+            Changes enter through <code>/loop</code> and are classified by risk and urgency. <code>standard</code> epics implicitly default to <code>epic/&lt;num&gt;-&lt;slug&gt;</code>, while <code>routine</code>, <code>expedited</code>, and <code>emergency</code> builds stay implicitly on <code>trunk</code> (<code>wi/*</code> → <code>main</code>) with manual approval, PR + CI, and sensitive <code>path_floors</code> escalation to <code>standard</code>.
           </p>
         </div>
       </div>
@@ -1402,6 +1403,7 @@
           <span class="kv-chip"><strong>warn critical:</strong> &gt; 0.30</span>
           <span class="kv-chip"><strong>warn choice:</strong> &lt; 0.70</span>
           <span class="kv-chip"><strong>warn drop:</strong> &lt; 0.80</span>
+          <span class="kv-chip"><strong>concurrency:</strong> 4 (Jev triage &amp; test-guard)</span>
           <span class="kv-chip"><strong>state_cap:</strong> 64,000 chars</span>
           <span class="kv-chip"><strong>hard fallback:</strong> system2 only</span>
         </div>
@@ -1435,9 +1437,12 @@
       <div class="grid-2" style="margin-top:16px;">
         <div class="panel">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>Tier 0 Deterministic Suite (9 Checks)</strong>
+            <strong>Tier 0 Deterministic Suite (9 Checks · Concurrent Ordered)</strong>
             <span class="badge badge-enforced">● npm run check:tier0</span>
           </div>
+          <p class="section-desc" style="margin-top:6px;">
+            <code>run-tier0.mjs</code> spawns all 9 checks concurrently and buffers output to emit PASS/FAIL lines and failure diagnostics in exact canonical order.
+          </p>
           <ul class="check-list">
             <li><span><code>lint:rubrics</code> — Ajv 2020 schema + 1:1 <code>loop.yaml</code>↔<code>lenses/</code> integrity</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:skills</code> — Frontmatter &amp; structure of <code>.agents/skills/</code></span><span class="badge badge-enforced">T0</span></li>
@@ -1446,7 +1451,7 @@
             <li><span><code>lint:docs-truth</code> — Broken relative links &amp; cited <code>npm run</code> scripts (including <code>LOOP.html</code>)</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>lint:secrets</code> — Secret patterns &amp; forbidden credential files</span><span class="badge badge-enforced">T0</span></li>
             <li><span><code>harness:check</code> — Zero drift across 4-tool adapters + <code>AGENTS.md</code> &lt; 24 KB</span><span class="badge badge-enforced">T0</span></li>
-            <li><span><code>lint:biome</code> &amp; <code>typecheck</code> — Biome check + <code>tsc --noEmit</code></span><span class="badge badge-enforced">T0</span></li>
+            <li><span><code>lint:biome</code> &amp; <code>typecheck</code> — Biome check + worktree-safe incremental <code>tsc --noEmit</code> (<code>.loop-studio/cache/tsconfig.tsbuildinfo</code>)</span><span class="badge badge-enforced">T0</span></li>
           </ul>
         </div>
 
@@ -1476,7 +1481,7 @@
             <li>
               <div>
                 <strong>Semantic Test-Weakening &amp; Proportionality Guard</strong> (<code>harness/scripts/jev-test-guard.mjs</code>)<br />
-                <span style="font-size:12px; color:var(--ink-muted);">3-zone <code>guardChoice</code> (allow <code>&le; 0.35</code>, block <code>&ge; 0.88</code>) + <code>testProportionalityChoice</code> (block <code>&ge; 0.85</code>) on <code>*.test.*</code> diffs; offline fallback: <code>regex_plus_warn</code>.</span>
+                <span style="font-size:12px; color:var(--ink-muted);">Bounded-concurrency (<code>concurrency: 4</code>, input-order deterministic) 3-zone <code>guardChoice</code> (allow <code>&le; 0.35</code>, block <code>&ge; 0.88</code>) + <code>testProportionalityChoice</code> (block <code>&ge; 0.85</code>) on <code>*.test.*</code> diffs; offline fallback: <code>regex_plus_warn</code>.</span>
               </div>
               <span class="badge badge-opt">npm run jev:test-guard</span>
             </li>
@@ -1531,7 +1536,7 @@
             <li>
               <div>
                 <strong>Offline / Deferred Queue (Non-Blocking)</strong> (<code>.loop-studio/publish-queue/</code>)<br />
-                <span style="font-size:12px; color:var(--ink-muted);">Shared via <code>git rev-parse --git-common-dir</code> and serialized by <code>.flush.lock</code>. Queued <code>create-issue</code> &amp; <code>publish-telemetry</code> items auto-flush chronologically on later commands or via <code>npm run telemetry:flush</code>, isolating per-item remote failures.</span>
+                <span style="font-size:12px; color:var(--ink-muted);">Shared via <code>git rev-parse --git-common-dir</code> and serialized under strict <code>.flush.lock</code> → per-epic lock order. Queued <code>create-issue</code>, coalesced <code>issue-status</code> (<code>status:*</code>), <code>pending-prs</code>, and <code>publish-telemetry</code> items auto-flush in order on later commands or via <code>npm run telemetry:flush</code>, isolating per-item remote failures.</span>
               </div>
               <span class="badge badge-enforced">Auto-Flush</span>
             </li>
@@ -1554,7 +1559,7 @@
           <span class="section-num">Section 04 · Delivery Topology</span>
           <h2 id="h-branching-ci">Planning Hierarchy, Hybrid Branching &amp; CI Backstop</h2>
           <p class="section-desc">
-            Work decomposes across three levels and lands via squash-merged Work Item PRs—defaulting to trunk-based branches in isolated git worktrees, with opt-in epic branches only for coupled changes.
+            Work decomposes across three levels (Epic → Work Item → Task) using dynamic DAG scheduling (<code>depends_on[]</code>) and exclusive runtime <code>owned_paths[]</code> leasing. Standard epics quietly default to <code>epic/&lt;num&gt;-&lt;slug&gt;</code> with per-WI <code>wi/*</code> worktrees, incremental <code>epic/*</code> pushes, and one consolidated <code>epic/*</code> → <code>main</code> PR, while standalone, fast-tier, and opt-in <code>trunk</code> builds use <code>wi/*</code> → <code>main</code>.
           </p>
         </div>
       </div>
@@ -1563,46 +1568,60 @@
         <div class="panel">
           <strong>3-Level Planning &amp; Hybrid Branching</strong>
           <div class="diagram-frame" style="margin-top:12px;" tabindex="0" role="region" aria-label="Scrollable branching topology diagram">
-            <svg role="img" aria-label="Branching topology showing default trunk mode with parallel work-item branches squash-merged to main, opt-in epic branch mode for coupled changes, optional spec PR branches for non-build phases, and post-approval Epic and Work Item issue hierarchy." viewBox="0 0 640 215" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
+            <svg role="img" aria-label="Branching topology showing standard epics defaulting to epic/&lt;num&gt;-&lt;slug&gt; with per-work-item wi/* worktree branches integrating serially (or via optional wi/* to epic/* PRs) into one consolidated epic/* to main PR, clearly separated from wi/* to main branches for standalone, fast-tier, and opt-in trunk builds, optional spec/* PRs, and the Epic, Work Item, and Task hierarchy." viewBox="0 0 640 238" xmlns="http://www.w3.org/2000/svg" style="min-width:520px;">
               <!-- Main branch line -->
-              <line x1="25" y1="45" x2="615" y2="45" stroke="#161b22" stroke-width="3" />
-              <circle cx="45" cy="45" r="6" fill="#161b22" />
-              <circle cx="290" cy="45" r="6" fill="#065f46" />
-              <circle cx="525" cy="45" r="6" fill="#065f46" />
-              <circle cx="595" cy="45" r="6" fill="#6d28d9" />
-              <text x="25" y="26" font-family="ui-monospace, monospace" font-size="11.5" font-weight="800" fill="#161b22">main (protected · squash merge · CI required)</text>
+              <text x="18" y="24" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#161b22">main (protected · squash merge · CI required · no build commits/pushes)</text>
+              <line x1="18" y1="40" x2="622" y2="40" stroke="#161b22" stroke-width="3" />
+              <circle cx="38" cy="40" r="5.5" fill="#161b22" />
+              <circle cx="410" cy="40" r="5.5" fill="#065f46" />
+              <circle cx="535" cy="40" r="5.5" fill="#065f46" />
+              <circle cx="608" cy="40" r="5.5" fill="#6d28d9" />
 
-              <!-- Default trunk mode: wi/ branch -->
-              <path d="M 85 45 C 105 45, 105 102, 130 102 L 248 102 C 272 102, 272 45, 290 45" fill="none" stroke="#be185d" stroke-width="2.4" />
-              <rect x="122" y="88" width="136" height="26" rx="6" fill="#fcebf3" stroke="#be185d" />
-              <text x="190" y="105" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#be185d">wi/12-slug (default)</text>
+              <!-- Default epic mode -->
+              <path d="M 38 40 C 55 40, 55 86, 75 86 L 372 86 C 392 86, 392 40, 410 40" fill="none" stroke="#b45309" stroke-width="2.6" />
+              <rect x="74" y="72" width="168" height="24" rx="6" fill="#fef3e2" stroke="#b45309" />
+              <text x="158" y="88" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b45309">epic/28-slug (default)</text>
+              <rect x="262" y="54" width="128" height="20" rx="5" fill="#fff7ed" stroke="#b45309" stroke-dasharray="3 2" />
+              <text x="326" y="68" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#9a3412">1 epic/* → main PR</text>
 
-              <!-- Opt-in epic mode -->
-              <path d="M 320 45 C 340 45, 340 142, 365 142 L 485 142 C 505 142, 505 45, 525 45" fill="none" stroke="#b45309" stroke-width="2.2" stroke-dasharray="5 3" />
-              <rect x="355" y="128" width="142" height="26" rx="6" fill="#fef3e2" stroke="#b45309" />
-              <text x="426" y="145" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#b45309">epic/5-coupled (opt-in)</text>
+              <!-- Per-WI worktrees off epic branch -->
+              <path d="M 120 86 C 134 86, 134 134, 150 134 L 236 134 C 250 134, 250 86, 264 86" fill="none" stroke="#be185d" stroke-width="2" />
+              <rect x="148" y="121" width="90" height="24" rx="5" fill="#fcebf3" stroke="#be185d" />
+              <text x="193" y="137" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#be185d">wi/31 (wt)</text>
+
+              <path d="M 278 86 C 292 86, 292 134, 308 134 L 352 134 C 366 134, 366 86, 376 86" fill="none" stroke="#be185d" stroke-width="2" />
+              <rect x="294" y="121" width="72" height="24" rx="5" fill="#fcebf3" stroke="#be185d" />
+              <text x="330" y="137" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#be185d">wi/32</text>
+
+              <text x="242" y="164" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#525c6b">serial squash + inc. push (or opt wi/* → epic/* PR)</text>
+
+              <!-- Standalone / Fast-tier / Opt-in trunk mode -->
+              <path d="M 432 40 C 446 40, 446 106, 464 106 L 506 106 C 522 106, 522 40, 535 40" fill="none" stroke="#1d4ed8" stroke-width="2.2" />
+              <rect x="444" y="94" width="84" height="24" rx="6" fill="#eff6ff" stroke="#1d4ed8" />
+              <text x="486" y="110" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#1d4ed8">wi/* → main</text>
+              <text x="486" y="132" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9" fill="#525c6b">fast-tier / trunk</text>
 
               <!-- Spec PR -->
-              <path d="M 540 45 C 550 45, 550 96, 562 96 L 578 96 C 588 96, 588 45, 595 45" fill="none" stroke="#6d28d9" stroke-width="2" />
-              <text x="530" y="114" font-family="ui-monospace, monospace" font-size="10" font-weight="700" fill="#6d28d9">spec/* (opt)</text>
+              <path d="M 552 40 C 562 40, 562 84, 574 84 L 590 84 C 600 84, 600 40, 608 40" fill="none" stroke="#6d28d9" stroke-width="2" />
+              <text x="582" y="102" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700" fill="#6d28d9">spec/* (opt)</text>
 
               <!-- 3 planning levels strip -->
-              <rect x="20" y="172" width="185" height="32" rx="6" fill="#f3eefe" stroke="#6d28d9" />
-              <text x="112" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">Epic (post-intent)</text>
+              <rect x="18" y="190" width="185" height="32" rx="6" fill="#f3eefe" stroke="#6d28d9" />
+              <text x="110" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#6d28d9">Epic (post-intent)</text>
 
-              <text x="218" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
+              <text x="216" y="210" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
 
-              <rect x="234" y="172" width="202" height="32" rx="6" fill="#eff6ff" stroke="#1d4ed8" />
-              <text x="335" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Work Item (post-plan)</text>
+              <rect x="232" y="190" width="202" height="32" rx="6" fill="#eff6ff" stroke="#1d4ed8" />
+              <text x="333" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d4ed8">Work Item (post-plan)</text>
 
-              <text x="449" y="192" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
+              <text x="447" y="210" font-family="ui-sans-serif, sans-serif" font-size="14" font-weight="700" fill="#525c6b">→</text>
 
-              <rect x="465" y="172" width="155" height="32" rx="6" fill="#f1f5f9" stroke="#475569" />
-              <text x="542" y="192" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#334155">Task (checklist)</text>
+              <rect x="463" y="190" width="159" height="32" rx="6" fill="#f1f5f9" stroke="#475569" />
+              <text x="542" y="210" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#334155">Task (checklist)</text>
             </svg>
           </div>
           <p style="margin:10px 0 0; font-size:12.5px; color:var(--ink-muted);">
-            Parallel waves run in isolated <code>git worktree</code>s (cap: <strong>7</strong>, enforced in <code>lint:artifacts</code>) with strictly disjoint owned paths per wave. Non-build phases commit to <code>main</code> on local approval, or open <code>spec/&lt;epic&gt;-&lt;phase&gt;</code> on "Approve with PR".
+            Dynamic DAG scheduling (<code>depends_on[]</code>) dispatches ready WIs up to <code>caps.parallel_worktrees_max</code> (<strong>7</strong>) in single-layer <code>.loop-studio/worktrees/&lt;epic&gt;-&lt;wi&gt;</code> worktrees with exclusive runtime <code>owned_paths[]</code> leasing (legacy <code>wave</code> numbers are optional). Non-build phases commit to <code>main</code> on local approval, or open <code>spec/&lt;epic&gt;-&lt;phase&gt;</code> on "Approve with PR".
           </p>
         </div>
 
@@ -1662,9 +1681,17 @@
             <span style="font-size:12px; color:var(--ink-muted);">Polls PR checks, reviews, inline threads &amp; merge/close via <code>gh</code> CLI (<code>max_wait: 900s</code>, <code>poll: 30s</code>, <code>grace: 45s</code>), persisted under git-common-dir <code>.loop-studio/pr-listener/pr-&lt;N&gt;.json</code>. Exits immediately on <code>merged</code>, <code>closed</code>, or external PR comments; batches sibling in-flight CI checks; announces <code>ready_to_merge</code> once per SHA while continuing wait. Clear in-phase fixes use bounded standing push authority <strong>only</strong> after mandatory automated Local Gate (caps: <code>2</code> CI/check, <code>2</code> review cycles, <code>3</code> total pushes, <code>2</code> repeats) + <code>npm run telemetry:evidence</code> + optional hygiene-gated <code>pr-listen.mjs reply</code> (never resolves threads).</span>
           </div>
           <div>
-            <strong>Branch-Target Reconciliation &amp; Operator Recovery</strong> (<code>ticket-telemetry.mjs</code>)<br />
-            <span style="font-size:12px; color:var(--ink-muted);"><code>MERGED</code> → <code>main</code> emits <code>gate: "distributed"</code> on the canonical ticket; <code>MERGED</code> → <code>epic/*</code> updates <code>&lt;!-- loop-studio:pr-evidence v1 --&gt;</code> without closing tickets; unmerged <code>CLOSED</code> cleans up distributed tracking while preserving <code>gate: "local"</code>.<br />
-            <strong>Recovery mapping:</strong> <code>timeout</code> / <code>offline/rate-limited</code> → re-run <code>pr-listen.mjs listen --pr &lt;N&gt;</code>; mixed-batch <code>paused</code> / <code>escalate</code> → resolve human <code>Grill</code> items in phase skill; cap-exhausted or <code>policy.mjs</code>-denied <code>hard-stopped</code> → human review &amp; explicit decision.</span>
+            <strong>Epic Lifecycle, Overrides, Reconciliation &amp; Operator Recovery</strong> (<code>ticket-telemetry.mjs</code> · <a href="docs/sdlc/004-dynamic-dag-build-and-fast-gates/design/harness-agents.md">harness-agents.md</a>)<br />
+            <span style="font-size:12px; color:var(--ink-muted);">
+              <strong>Markers &amp; Authority:</strong> Mutually exclusive <code>status:in-progress</code> and <code>status:awaiting-epic-pr</code> labels + <code>plan_authorized</code> local-gate telemetry (authorized by approved <code>plan.md</code> after <code>integrate</code> succeeds). Overrides: <code>--approve-per-wi</code>, <code>--pr-per-wi</code>, <code>--auto-open-epic-pr</code>, or opt-in <code>trunk</code> epics (retaining DAG + leasing; pausing on blocking unmerged PRs).<br />
+              <strong>PR Reconciliation:</strong> <code>epic-to-main</code> <code>MERGED</code> closes Epic + linked WIs with single-count Epic milestone; <code>wi-to-epic</code> updates <code>&lt;!-- loop-studio:pr-evidence v1 --&gt;</code> without closing tickets; <code>wi-to-main</code> closes WI (and Parent Epic on final WI merge); unmerged <code>CLOSED</code> cleans up distributed tracking while preserving <code>gate: "local"</code>.<br />
+              <strong>Recovery mapping:</strong>
+              (1) <em>Mid-DAG safety halt:</em> inspect preserved halted/in-flight worktrees (<code>.loop-studio/worktrees/</code>) &amp; resume in place via <code>loop-build &lt;epic&gt;</code> (or <code>--reset</code>);
+              (2) <em>Non-fast-forward <code>diverged</code> push:</em> reconcile local/remote <code>epic/&lt;num&gt;-&lt;slug&gt;</code> without force-pushing before resuming;
+              (3) <em>Offline end-of-epic PR pause (<code>push_pending</code>):</em> retain <code>epic/*</code> until connectivity returns, then <code>git push</code> + open consolidated PR + <code>npm run telemetry:flush</code>;
+              (4) <em>Consolidated receipt rejection:</em> rework via <code>loop-build &lt;work item&gt;</code> (forward-only commits + downstream <code>reverify_needed</code>), then re-run <code>loop-build &lt;epic&gt;</code>;
+              (5) <em>Listener:</em> <code>timeout</code> / <code>offline</code> → re-run <code>pr-listen.mjs listen --pr &lt;N&gt;</code>; <code>paused</code>/<code>escalate</code> → human <code>Grill</code>; <code>hard-stopped</code> → human review.
+            </span>
           </div>
         </div>
       </div>
@@ -1750,7 +1777,7 @@
                   <td><code>gpt-5.4</code> (high)</td>
                 </tr>
                 <tr>
-                  <td><strong><code>orchestrator</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Swarm &amp; parallel wave coordination</span></td>
+                  <td><strong><code>orchestrator</code></strong><br /><span style="font-size:11.5px; color:var(--ink-muted);">Swarm, dynamic DAG &amp; worktree coordination</span></td>
                   <td><code>gemini-pro-orchestrator-neon</code></td>
                   <td><code>opus</code> (med)</td>
                   <td><code>inherit</code></td>
@@ -1795,7 +1822,7 @@
             </table>
           </div>
           <p style="margin:10px 0 0; font-size:12px; color:var(--ink-muted);">
-            <strong>5 Canonical Agents (<code>harness/agents/</code>):</strong> <code>explorer</code> (fast, 10t), <code>researcher</code> (researcher, 15t), <code>builder</code> (author, worktree, 30t), <code>lens-reviewer</code> (review, 8t / 3 explore), <code>triage-judge</code> (judge hard-fallback, 6t / 2 explore). In <code>agy</code>, all 5 run via <code>swarm</code> (<code>agy-swarm.json</code>).
+            <strong>5 Canonical Agents (<code>harness/agents/</code>):</strong> <code>explorer</code> (fast, 10t), <code>researcher</code> (researcher, 15t), <code>builder</code> (author, <code>inherit (orchestrator worktree)</code>, 30t — single-layer <code>.loop-studio/worktrees/</code> isolation + <code>.loop-studio/epic-state/</code> via git-common-dir), <code>lens-reviewer</code> (review, 8t / 3 explore), <code>triage-judge</code> (judge hard-fallback, 6t / 2 explore). In <code>agy</code>, all 5 run via <code>swarm</code> (<code>agy-swarm.json</code>).
           </p>
         </div>
 
@@ -1806,7 +1833,7 @@
           </div>
           <ul class="check-list">
             <li><span>Blocks <code>git push --force/-f</code>, <code>reset --hard</code>, <code>clean -f</code>, <code>branch -D main</code>, <code>rm -rf /|~</code></span><span class="badge badge-enforced">Enforced</span></li>
-            <li><span>Blocks direct push to <code>main</code> during <code>build</code> phase (<code>LOOP_PHASE=build</code>)</span><span class="badge badge-enforced">Enforced</span></li>
+            <li><span>Blocks direct <code>main</code> commits, merges, cherry-picks, and pushes during <code>build</code> (<code>LOOP_PHASE=build</code> in <code>policy.mjs</code> &amp; <code>.githooks/</code>), forbids force-push/history rewrites, and confines writes to assigned worktree <code>owned_paths[]</code></span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Blocks human-authority PR mutations: <code>gh pr merge</code>, <code>gh pr review --approve/-a</code>, and GraphQL <code>resolveReviewThread</code></span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Blocks reading/staging <code>.env*</code> (except <code>.env.example</code>) &amp; private keys (<code>.pem</code>/<code>.key</code>/<code>id_*</code>)</span><span class="badge badge-enforced">Enforced</span></li>
             <li><span>Antigravity hook adapter returns <strong>exit 0 + JSON deny</strong> so <code>agy</code> fails closed</span><span class="badge badge-enforced">Enforced</span></li>
@@ -2016,7 +2043,7 @@
             <code class="cmd-code">npm run harness:doctor</code>
             <button type="button" class="copy-btn" data-copy="npm run harness:doctor" aria-label="Copy command: npm run harness:doctor">Copy</button>
           </div>
-          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics, telemetry queue, pending PRs &amp; active PR listeners).</span>
+          <span class="cmd-desc">Preflight check (Node 24, git, gh, adapter sync, rubrics, <code>.loop-studio/epic-state/</code>, telemetry queue, pending PRs &amp; active PR listeners).</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
@@ -2031,6 +2058,13 @@
             <button type="button" class="copy-btn" data-copy="npm run harness:check" aria-label="Copy command: npm run harness:check">Copy</button>
           </div>
           <span class="cmd-desc">Verify zero drift across 4-tool adapters and AGENTS.md &lt; 24 KB.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
+            <code class="cmd-code">npm run build:epic -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run build:epic -- --help" aria-label="Copy command: npm run build:epic -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Dynamic DAG Epic orchestrator (<code>epic-build.mjs</code>: init, next, claim, transition, integrate, receipt); resumes <code>.loop-studio/epic-state/</code> and preserved worktrees in place in a fresh session.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
@@ -2104,6 +2138,13 @@
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
+            <code class="cmd-code">npm run telemetry:status -- --help</code>
+            <button type="button" class="copy-btn" data-copy="npm run telemetry:status -- --help" aria-label="Copy command: npm run telemetry:status -- --help">Copy</button>
+          </div>
+          <span class="cmd-desc">Toggle mutually exclusive <code>status:in-progress</code> / <code>status:awaiting-epic-pr</code> labels (<code>ticket-telemetry.mjs status</code>) with <code>plan_authorized</code> hygiene and offline coalesced queueing.</span>
+        </div>
+        <div class="cmd-card">
+          <div class="cmd-top">
             <code class="cmd-code">npm run telemetry:publish -- --help</code>
             <button type="button" class="copy-btn" data-copy="npm run telemetry:publish -- --help" aria-label="Copy command: npm run telemetry:publish -- --help">Copy</button>
           </div>
@@ -2121,7 +2162,7 @@
             <code class="cmd-code">npm run telemetry:flush</code>
             <button type="button" class="copy-btn" data-copy="npm run telemetry:flush" aria-label="Copy command: npm run telemetry:flush">Copy</button>
           </div>
-          <span class="cmd-desc">Flush shared .loop-studio/publish-queue/ and reconcile tracked .loop-studio/pending-prs/ by baseRefName.</span>
+          <span class="cmd-desc">Flush shared <code>.loop-studio/publish-queue/</code> (including coalesced <code>status:*</code> markers) and drain <code>.loop-studio/pending-prs/</code> by <code>pr_scope</code> under strict <code>.flush.lock</code> → per-epic lock order.</span>
         </div>
         <div class="cmd-card">
           <div class="cmd-top">
@@ -2130,6 +2171,12 @@
           </div>
           <span class="cmd-desc">Build minimal token-budgeted context pack for a phase or Work Item.</span>
         </div>
+      </div>
+      <div class="panel" style="margin-top:16px;">
+        <strong>Fresh-Session Handoff Notes</strong>
+        <p style="margin:6px 0 0; font-size:12.5px; color:var(--ink-muted);">
+          In a new session, run <code>npm run build:epic -- init --epic &lt;id&gt;</code> (or invoke <code>loop-build &lt;epic&gt;</code>) to inspect <code>.loop-studio/epic-state/</code> and reuse preserved halted or in-flight worktrees in place; run <code>npm run harness:doctor</code> and <code>npm run telemetry:flush</code> to inspect and drain queued offline <code>status:*</code> markers, local-gate telemetry, and pending PR reconciliations.
+        </p>
       </div>
     </section>
 
@@ -2144,10 +2191,10 @@
       // 1. Change-Tier phase filter
       const tierDescriptions = {
         all: "Showing <strong>All 5 Phases</strong>. Select a Change Tier above to highlight its required path and overrides.",
-        standard: "<strong>Standard</strong> (higher risk, can wait): Runs full <code>intent → design → plan → build</code> + CI <code>tier0, tier1, tier2</code>. Mandatory for all 5 protected path floors.",
-        routine: "<strong>Routine</strong> (lower risk, can wait): Jumps directly to <code>build</code> (with optional brief Frontier Exploration confirm) + mandatory PR &amp; CI <code>tier0, tier1</code>.",
-        expedited: "<strong>Expedited</strong> (lower risk, urgent): Jumps directly to <code>build</code> (with optional brief Frontier Exploration confirm) with label <code>tier:expedited</code> + mandatory PR &amp; CI <code>tier0, tier1</code>.",
-        emergency: "<strong>Emergency</strong> (higher risk, urgent): Minimal <code>build</code> PR (with optional brief Frontier Exploration confirm) + CI <code>tier0, tier1</code> with label <code>tier:emergency</code>."
+        standard: "<strong>Standard</strong> (higher risk, can wait): Runs full <code>intent → design → plan → build</code> with implicit <code>epic/&lt;num&gt;-&lt;slug&gt;</code> branching (dynamic DAG, path leasing, incremental push, single consolidated PR + CI <code>tier0, tier1, tier2</code>). Mandatory for all 5 protected path floors.",
+        routine: "<strong>Routine</strong> (lower risk, can wait): Jumps directly to <code>build</code> on implicit <code>trunk</code> (<code>wi/*</code> → <code>main</code>, optional brief Frontier Exploration confirm) + manual local approval + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        expedited: "<strong>Expedited</strong> (lower risk, urgent): Jumps directly to <code>build</code> on implicit <code>trunk</code> (<code>wi/*</code> → <code>main</code>, optional brief Frontier Exploration confirm) with label <code>tier:expedited</code> + manual local approval + mandatory PR &amp; CI <code>tier0, tier1</code>.",
+        emergency: "<strong>Emergency</strong> (higher risk, urgent): Minimal <code>build</code> on implicit <code>trunk</code> (<code>wi/*</code> → <code>main</code>, optional brief Frontier Exploration confirm) with manual local approval + PR &amp; CI <code>tier0, tier1</code> and label <code>tier:emergency</code>."
       };
       const tierPhases = {
         all: ["intent", "design", "plan", "build", "improve"],

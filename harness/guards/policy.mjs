@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -152,7 +154,200 @@ export function isSecretPath(relPath) {
   return SECRET_FILE_PATTERNS.some((re) => re.test(relPath));
 }
 
-export function checkShellCommand(command, env = process.env) {
+function splitShellSegments(command) {
+  const segments = [];
+  let start = 0;
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < command.length) i++;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "\\" && i + 1 < command.length) {
+      i++;
+    } else if (ch === ";" || ch === "|" || ch === "\n" || (ch === "&" && command[i + 1] === "&")) {
+      segments.push(command.slice(start, i));
+      if (ch === "&" && command[i + 1] === "&") i++;
+      start = i + 1;
+    }
+  }
+  segments.push(command.slice(start));
+  return segments;
+}
+
+function safeRealpath(targetPath) {
+  const resolved = path.resolve(targetPath);
+  if (fs.existsSync(resolved)) {
+    return fs.realpathSync(resolved);
+  }
+  const parent = path.dirname(resolved);
+  if (parent === resolved) return resolved;
+  return path.join(safeRealpath(parent), path.basename(resolved));
+}
+
+function extractWorktreeRootFromPath(candidatePath) {
+  if (!candidatePath || typeof candidatePath !== "string") return null;
+  const norm = candidatePath.replace(/\\/g, "/");
+  const absMatch = norm.match(/^(.*\/\.loop-studio\/worktrees\/[^/]+)(?:\/|$)/);
+  if (absMatch) return absMatch[1];
+  const relMatch = norm.match(/^(\.loop-studio\/worktrees\/[^/]+)(?:\/|$)/);
+  if (relMatch) return relMatch[1];
+  return null;
+}
+
+function resolveGitCommonRoot(startDir) {
+  if (!startDir) return safeRealpath(DEFAULT_REPO_ROOT);
+  const norm = startDir.replace(/\\/g, "/");
+  const wtIdx = norm.indexOf("/.loop-studio/worktrees/");
+  if (wtIdx !== -1) {
+    return safeRealpath(norm.slice(0, wtIdx));
+  }
+  const resolved = safeRealpath(startDir);
+  if (fs.existsSync(resolved)) {
+    const probe = spawnSync("git", ["rev-parse", "--git-common-dir"], {
+      cwd: resolved,
+      encoding: "utf8",
+    });
+    if (probe.status === 0 && probe.stdout.trim()) {
+      const rawCommon = probe.stdout.trim();
+      const absCommon = path.isAbsolute(rawCommon) ? rawCommon : path.resolve(resolved, rawCommon);
+      const realCommon = safeRealpath(absCommon);
+      return path.basename(realCommon) === ".git" ? path.dirname(realCommon) : realCommon;
+    }
+  }
+  return resolved;
+}
+
+function loadActiveInProgressWorkItems(commonRoot) {
+  const epicStateDir = path.join(commonRoot, ".loop-studio", "epic-state");
+  if (!fs.existsSync(epicStateDir)) return [];
+  const active = [];
+  for (const entry of fs.readdirSync(epicStateDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    try {
+      const doc = JSON.parse(fs.readFileSync(path.join(epicStateDir, entry.name), "utf8"));
+      const rawItems = Array.isArray(doc?.work_items)
+        ? doc.work_items
+        : doc?.work_items && typeof doc.work_items === "object"
+          ? Object.values(doc.work_items)
+          : [];
+      for (const wi of rawItems) {
+        if (wi && wi.status === "in_progress") {
+          const wt = wi.worktree
+            ? safeRealpath(
+                path.isAbsolute(wi.worktree) ? wi.worktree : path.resolve(commonRoot, wi.worktree),
+              )
+            : null;
+          active.push({ ...wi, worktree: wt });
+        }
+      }
+    } catch {
+      // Ignore unreadable or partially written state files
+    }
+  }
+  return active;
+}
+
+function resolveCurrentGitBranch(targetDir, gitDirPath = null) {
+  const args = gitDirPath
+    ? ["--git-dir", gitDirPath, "rev-parse", "--abbrev-ref", "HEAD"]
+    : ["rev-parse", "--abbrev-ref", "HEAD"];
+  const cwd = targetDir && fs.existsSync(targetDir) ? targetDir : undefined;
+  if (!cwd && !gitDirPath) return "";
+  const probe = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+  });
+  return probe.status === 0 ? probe.stdout.trim() : "";
+}
+
+function parseGitInvocation(tokens) {
+  let idx = 0;
+  while (idx < tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[idx])) {
+    idx++;
+  }
+  if (tokens[idx] !== "git") return null;
+
+  let gitCPath = null;
+  let gitDirPath = null;
+  let gitWorkTree = null;
+  let i = idx + 1;
+  const twoArgFlags = new Set(["-c", "--namespace"]);
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    if (tok === "-C" && i + 1 < tokens.length) {
+      gitCPath = tokens[++i];
+      i++;
+      continue;
+    }
+    if (tok.startsWith("-C") && tok.length > 2) {
+      gitCPath = tok.slice(2);
+      i++;
+      continue;
+    }
+    if (tok === "--git-dir" && i + 1 < tokens.length) {
+      gitDirPath = tokens[++i];
+      i++;
+      continue;
+    }
+    if (tok.startsWith("--git-dir=")) {
+      gitDirPath = tok.slice("--git-dir=".length);
+      i++;
+      continue;
+    }
+    if (tok === "--work-tree" && i + 1 < tokens.length) {
+      gitWorkTree = tokens[++i];
+      i++;
+      continue;
+    }
+    if (tok.startsWith("--work-tree=")) {
+      gitWorkTree = tok.slice("--work-tree=".length);
+      i++;
+      continue;
+    }
+    if (twoArgFlags.has(tok) && i + 1 < tokens.length) {
+      i += 2;
+      continue;
+    }
+    if (tok.startsWith("-")) {
+      i++;
+      continue;
+    }
+    return {
+      subcmd: tok.toLowerCase(),
+      gitCPath,
+      gitDirPath,
+      gitWorkTree,
+      args: tokens.slice(i + 1),
+    };
+  }
+  return null;
+}
+
+function extractPushPositionals(args) {
+  const valueFlags = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+  const positionals = [];
+  for (let i = 0; i < args.length; i++) {
+    const tok = args[i];
+    if (tok === "--") {
+      positionals.push(...args.slice(i + 1));
+      break;
+    }
+    if (valueFlags.has(tok)) {
+      i++;
+      continue;
+    }
+    if (tok.startsWith("-")) continue;
+    positionals.push(tok);
+  }
+  return positionals;
+}
+
+export function checkShellCommand(command, env = process.env, options = {}) {
   if (!command || typeof command !== "string") {
     return { decision: "allow", reason: "" };
   }
@@ -163,12 +358,109 @@ export function checkShellCommand(command, env = process.env) {
     }
   }
 
-  const phase = (env.LOOP_PHASE || "").toLowerCase();
-  if (phase === "build" && /\bgit\s+push\b[^\n]*\b(origin\s+)?(HEAD:)?main\b/i.test(command)) {
-    return {
-      decision: "deny",
-      reason: "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
-    };
+  const inlineBuild = /\bLOOP_PHASE\s*=\s*["']?build["']?/i.test(command);
+  const phase = inlineBuild ? "build" : (env.LOOP_PHASE || "").toLowerCase();
+  const resolvedRepoRoot = safeRealpath(options.repoRoot || DEFAULT_REPO_ROOT);
+  const cwd = options.cwd ? safeRealpath(options.cwd) : undefined;
+  const commonRoot = resolveGitCommonRoot(cwd || env.LOOP_WORKTREE_ROOT || resolvedRepoRoot);
+  const activeInProgress =
+    !phase || phase === "build" ? loadActiveInProgressWorkItems(commonRoot) : [];
+  const isBuildContext =
+    phase === "build" ||
+    (!phase && (Boolean(extractWorktreeRootFromPath(cwd || "")) || activeInProgress.length > 0));
+
+  if (isBuildContext) {
+    let effectiveCwd = cwd || null;
+    for (const segment of splitShellSegments(command)) {
+      const tokens = tokenizeShellSegment(segment);
+      if (tokens[0] === "cd" || tokens[0] === "pushd") {
+        if (tokens[1] && tokens[1] !== "-") {
+          effectiveCwd = safeRealpath(path.resolve(effectiveCwd || resolvedRepoRoot, tokens[1]));
+        }
+        continue;
+      }
+
+      const gitCall = parseGitInvocation(tokens);
+      if (!gitCall) continue;
+
+      const { subcmd, gitCPath, gitDirPath, gitWorkTree, args } = gitCall;
+      if (
+        subcmd !== "commit" &&
+        subcmd !== "merge" &&
+        subcmd !== "cherry-pick" &&
+        subcmd !== "push"
+      ) {
+        continue;
+      }
+
+      const baseDir = effectiveCwd || resolvedRepoRoot;
+      const resolvedGitDir = gitDirPath ? safeRealpath(path.resolve(baseDir, gitDirPath)) : null;
+      const cdChanged = Boolean(effectiveCwd && effectiveCwd !== cwd);
+      const gitTargetDir = gitWorkTree
+        ? safeRealpath(path.resolve(baseDir, gitWorkTree))
+        : gitCPath
+          ? safeRealpath(path.resolve(baseDir, gitCPath))
+          : resolvedGitDir
+            ? path.basename(resolvedGitDir) === ".git"
+              ? path.dirname(resolvedGitDir)
+              : resolvedGitDir
+            : cdChanged
+              ? effectiveCwd
+              : env.LOOP_WORKTREE_ROOT
+                ? safeRealpath(env.LOOP_WORKTREE_ROOT)
+                : effectiveCwd || resolvedRepoRoot;
+
+      if (subcmd === "commit" || subcmd === "merge" || subcmd === "cherry-pick") {
+        if (
+          activeInProgress.length > 0 &&
+          !extractWorktreeRootFromPath(gitTargetDir) &&
+          (!env.LOOP_WORKTREE_ROOT || gitCPath || gitWorkTree || gitDirPath || effectiveCwd !== cwd)
+        ) {
+          return {
+            decision: "deny",
+            reason: `Blocked 'git ${subcmd}' outside an assigned worktree while active in_progress Work Items exist in .loop-studio/epic-state/.`,
+          };
+        }
+        const branch = resolveCurrentGitBranch(gitTargetDir, resolvedGitDir);
+        if (branch === "main" || branch === "master") {
+          return {
+            decision: "deny",
+            reason: `Blocked 'git ${subcmd}' targeting '${branch}' during 'build'. Commit only on 'wi/*' worktree branches.`,
+          };
+        }
+      }
+
+      if (subcmd === "push") {
+        const positionals = extractPushPositionals(args);
+        const refspecs = positionals.slice(1);
+        for (const refspec of refspecs) {
+          const dest = refspec.includes(":") ? refspec.split(":").pop() : refspec;
+          if (/^(?:refs\/heads\/)?(main|master)$/i.test(dest)) {
+            return {
+              decision: "deny",
+              reason:
+                "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+            };
+          }
+        }
+        const needsCurrentBranchCheck =
+          refspecs.length === 0 ||
+          refspecs.some((r) => {
+            const dest = r.includes(":") ? r.split(":").pop() : r;
+            return dest === "HEAD" || dest === "";
+          });
+        if (needsCurrentBranchCheck) {
+          const branch = resolveCurrentGitBranch(gitTargetDir, resolvedGitDir);
+          if (branch === "main" || branch === "master") {
+            return {
+              decision: "deny",
+              reason:
+                "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+            };
+          }
+        }
+      }
+    }
   }
 
   if (/\bgit\s+add\b[^\n]*\.env\b/i.test(command) && !/\.env\.example/.test(command)) {
@@ -196,15 +488,19 @@ export function checkShellCommand(command, env = process.env) {
 export function checkFileAccess(
   kind,
   filePath,
-  { repoRoot = DEFAULT_REPO_ROOT, env = process.env } = {},
+  { repoRoot = DEFAULT_REPO_ROOT, env = process.env, cwd } = {},
 ) {
-  const rel = normalizeRepoPath(filePath, repoRoot);
-  if (!rel) return { decision: "allow", reason: "" };
+  if (!filePath || typeof filePath !== "string") return { decision: "allow", reason: "" };
 
-  if (isSecretPath(rel)) {
+  const resolvedRepoRoot = safeRealpath(repoRoot);
+  const resolvedCwd = cwd ? safeRealpath(cwd) : undefined;
+  const commonRoot = resolveGitCommonRoot(resolvedRepoRoot);
+
+  const rawRel = normalizeRepoPath(filePath, resolvedRepoRoot);
+  if (isSecretPath(rawRel) || isSecretPath(filePath)) {
     return {
       decision: "deny",
-      reason: `Blocked ${kind} on secret/credential path '${rel}'.`,
+      reason: `Blocked ${kind} on secret/credential path '${rawRel || filePath}'.`,
     };
   }
 
@@ -213,21 +509,89 @@ export function checkFileAccess(
   }
 
   // Write/edit checks
-  if (rel.startsWith("../")) {
-    return {
-      decision: "deny",
-      reason: `Blocked ${kind} outside repository root ('${rel}').`,
-    };
-  }
-
   const phase = (env.LOOP_PHASE || "").toLowerCase();
   const tier = (env.LOOP_TIER || "").toLowerCase();
 
+  let activeWorktreeRoot = null;
+  if (env.LOOP_WORKTREE_ROOT) {
+    activeWorktreeRoot = safeRealpath(env.LOOP_WORKTREE_ROOT);
+  } else if (resolvedCwd && extractWorktreeRootFromPath(resolvedCwd)) {
+    activeWorktreeRoot = safeRealpath(extractWorktreeRootFromPath(resolvedCwd));
+  } else {
+    const candidateWt = extractWorktreeRootFromPath(filePath);
+    if (candidateWt) {
+      activeWorktreeRoot = safeRealpath(
+        path.isAbsolute(candidateWt) ? candidateWt : path.resolve(commonRoot, candidateWt),
+      );
+    }
+  }
+
+  const targetAbs = path.isAbsolute(filePath)
+    ? safeRealpath(filePath)
+    : extractWorktreeRootFromPath(filePath)
+      ? safeRealpath(path.resolve(commonRoot, filePath))
+      : safeRealpath(path.resolve(resolvedCwd || activeWorktreeRoot || resolvedRepoRoot, filePath));
+
+  const activeInProgress = loadActiveInProgressWorkItems(commonRoot);
+  let rel;
+
+  if (activeWorktreeRoot) {
+    const relWtToCommon = path.relative(commonRoot, activeWorktreeRoot).replace(/\\/g, "/");
+    const relWtToRepo = path.relative(resolvedRepoRoot, activeWorktreeRoot).replace(/\\/g, "/");
+    const wtInsideCommon =
+      relWtToCommon && !relWtToCommon.startsWith("../") && !path.isAbsolute(relWtToCommon);
+    const wtInsideRepo =
+      relWtToRepo && !relWtToRepo.startsWith("../") && !path.isAbsolute(relWtToRepo);
+    if (!wtInsideCommon && !wtInsideRepo) {
+      return {
+        decision: "deny",
+        reason: `Blocked ${kind} outside repository root ('${filePath}').`,
+      };
+    }
+
+    const relToWt = path.relative(activeWorktreeRoot, targetAbs).replace(/\\/g, "/");
+    if (!relToWt || relToWt.startsWith("../") || path.isAbsolute(relToWt)) {
+      return {
+        decision: "deny",
+        reason: `Blocked ${kind} outside active worktree root '${activeWorktreeRoot}' ('${filePath}').`,
+      };
+    }
+    rel = relToWt;
+  } else {
+    if (activeInProgress.length > 0 && (phase === "build" || !phase)) {
+      return {
+        decision: "deny",
+        reason: `Blocked ${kind} to main checkout ('${filePath}') while active in_progress Work Items exist in .loop-studio/epic-state/. Write inside an assigned .loop-studio/worktrees/ worktree.`,
+      };
+    }
+    rel = normalizeRepoPath(targetAbs, resolvedRepoRoot);
+    if (rel.startsWith("../")) {
+      return {
+        decision: "deny",
+        reason: `Blocked ${kind} outside repository root ('${rel}').`,
+      };
+    }
+  }
+
   // Worktree / owned-path scope guard during build
+  let allowedGlobs = null;
   if (phase === "build" && env.LOOP_OWNED_PATHS) {
-    const allowedGlobs = env.LOOP_OWNED_PATHS.split(",")
+    allowedGlobs = env.LOOP_OWNED_PATHS.split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+  } else if (activeWorktreeRoot && activeInProgress.length > 0 && (phase === "build" || !phase)) {
+    const matchedWi = activeInProgress.find(
+      (wi) =>
+        wi.worktree &&
+        (wi.worktree === activeWorktreeRoot ||
+          path.basename(wi.worktree) === path.basename(activeWorktreeRoot)),
+    );
+    if (matchedWi && Array.isArray(matchedWi.owned_paths) && matchedWi.owned_paths.length > 0) {
+      allowedGlobs = matchedWi.owned_paths;
+    }
+  }
+
+  if (allowedGlobs && allowedGlobs.length > 0) {
     const inOwned = allowedGlobs.some((g) => matchSimpleGlob(g, rel));
     if (!inOwned) {
       return {
@@ -274,7 +638,7 @@ export function evaluateToolEvent(event, options = {}) {
     return { decision: "allow", reason: "" };
   }
   if (kind === "shell") {
-    return checkShellCommand(command, options.env);
+    return checkShellCommand(command, options.env, options);
   }
   if (kind === "read" || kind === "write") {
     return checkFileAccess(kind, filePath, options);
