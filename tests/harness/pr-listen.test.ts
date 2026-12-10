@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatPrListenerDoctorCheck } from "../../harness/scripts/doctor.mjs";
+import { readEpicState } from "../../harness/scripts/epic-build.mjs";
 import {
   DEFAULT_DISTRIBUTED_GATE_CONFIG,
   NON_DROP_GUARD_EXIT_CODE,
@@ -15,7 +16,10 @@ import {
   resolvePrListenerPaths,
 } from "../../harness/scripts/pr-listen.mjs";
 import { HYGIENE_EXIT_CODE } from "../../harness/scripts/telemetry-hygiene.mjs";
-import { resolveSharedStateDirs } from "../../harness/scripts/ticket-telemetry.mjs";
+import {
+  publishEvidence,
+  resolveSharedStateDirs,
+} from "../../harness/scripts/ticket-telemetry.mjs";
 
 const tmpDirs: string[] = [];
 
@@ -75,6 +79,7 @@ afterEach(() => {
 describe("pr-listen config, state & CLI (AC-004, AC-010)", () => {
   it("loads loop.yaml gates.distributed with ADR-002 fallback defaults", () => {
     const dir = makeTempGitRepo();
+    const clock = createVirtualClock();
     const cfg = loadDistributedGateConfig(dir);
     expect(cfg.max_wait_seconds).toBe(DEFAULT_DISTRIBUTED_GATE_CONFIG.max_wait_seconds);
     expect(cfg.poll_interval_seconds).toBe(DEFAULT_DISTRIBUTED_GATE_CONFIG.poll_interval_seconds);
@@ -751,5 +756,177 @@ describe("pr-listen mark-addressed & reply guards (AC-003, AC-005, AC-006, AC-00
     expect(r3.status).toBe("already_replied");
     expect(r3.backfilled).toBe(true);
     expect(r3.reply_id).toBe("888");
+  });
+
+  it("reconciles wi-to-epic MERGED and unmerged CLOSED PRs with epic state and status labels via listenPr", async () => {
+    const dir = makeTempGitRepo();
+    const clock = createVirtualClock();
+    const epicDir = path.join(dir, "docs", "sdlc", "004-listen");
+    fs.mkdirSync(epicDir, { recursive: true });
+    const manifestPath = "docs/sdlc/004-listen/work-items.json";
+    fs.writeFileSync(
+      path.join(dir, manifestPath),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "listen",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-listen",
+        work_items: [
+          {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["a.ts"],
+          },
+          {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["b.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const stateDir = path.join(dir, ".loop-studio", "epic-state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stateDir, "004.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "listen",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-listen",
+        push_status: "pushed",
+        halted: false,
+        leases: { "WI-1": ["a.ts"], "WI-2": ["b.ts"] },
+        work_items: {
+          "WI-1": {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            status: "pr_open",
+            owned_paths: ["a.ts"],
+            pr_number: 71,
+          },
+          "WI-2": {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            status: "pr_open",
+            owned_paths: ["b.ts"],
+            pr_number: 72,
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const labelCalls: string[][] = [];
+    const makeRunner = (prState: "MERGED" | "CLOSED", prNumber: number) => (args: string[]) => {
+      if (args[0] === "label" && args[1] === "create") return { status: 0, stdout: "", stderr: "" };
+      if (args[0] === "issue" && args[1] === "edit") {
+        labelCalls.push(args);
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "comment") {
+        return {
+          status: 0,
+          stdout: "https://github.com/richardkabiling/loop-studio/issues/1#issuecomment-1\n",
+          stderr: "",
+        };
+      }
+      if (args[0] === "pr" && args[1] === "view") {
+        return {
+          status: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            state: prState,
+            baseRefName: "epic/28-listen",
+            headRefName: `wi/${prNumber}`,
+            headRefOid: "sha1",
+            mergedAt: prState === "MERGED" ? "2026-12-10T04:00:00Z" : null,
+            mergeCommit: prState === "MERGED" ? { oid: "m71" } : null,
+            url: `https://github.com/richardkabiling/loop-studio/pull/${prNumber}`,
+          }),
+        };
+      }
+      if (args[0] === "api" && args[1] === "graphql") {
+        return {
+          status: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } },
+          }),
+        };
+      }
+      return { status: 0, stdout: "[]", stderr: "" };
+    };
+
+    const mergeRunner = makeRunner("MERGED", 71);
+    publishEvidence(
+      {
+        root: dir,
+        prNumber: 71,
+        canonicalIssue: 31,
+        epicId: "004",
+        slug: "listen",
+        workItemId: "WI-1",
+        prScope: "wi-to-epic",
+        baseBranch: "epic/28-listen",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner: mergeRunner },
+    );
+
+    const mergeRes = await listenPr(
+      { root: dir, prNumber: 71, repo: "richardkabiling/loop-studio" },
+      { ghRunner: mergeRunner, now: clock.now, sleep: clock.sleep },
+    );
+    expect(mergeRes.status).toBe("merged");
+    expect(mergeRes.scope).toBe("epic");
+    expect(readEpicState(dir, "004")?.work_items["WI-1"].status).toBe("built_local");
+    expect(labelCalls.some((a) => a[2] === "31" && a.includes("status:awaiting-epic-pr"))).toBe(
+      true,
+    );
+
+    const closeRunner = makeRunner("CLOSED", 72);
+    publishEvidence(
+      {
+        root: dir,
+        prNumber: 72,
+        canonicalIssue: 32,
+        epicId: "004",
+        slug: "listen",
+        workItemId: "WI-2",
+        prScope: "wi-to-epic",
+        baseBranch: "epic/28-listen",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner: closeRunner },
+    );
+
+    const closeRes = await listenPr(
+      { root: dir, prNumber: 72, repo: "richardkabiling/loop-studio" },
+      { ghRunner: closeRunner, now: clock.now, sleep: clock.sleep },
+    );
+    expect(closeRes.status).toBe("closed");
+    expect(readEpicState(dir, "004")?.work_items["WI-2"].status).toBe("in_progress");
+    expect(labelCalls.some((a) => a[2] === "32" && a.includes("status:in-progress"))).toBe(true);
+    const stateDirs = resolveSharedStateDirs(dir);
+    expect(fs.existsSync(path.join(stateDirs.pendingPrsDir, "pr-72.json"))).toBe(false);
   });
 });

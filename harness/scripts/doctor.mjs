@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { syncHarness } from "../sync/sync.mjs";
+import { resolveEpicStatePaths } from "./epic-build.mjs";
 import { loadLocalEnvIfPresent } from "./jev-triage.mjs";
 import { REPO_ROOT } from "./lib.mjs";
 import { lintRubrics } from "./lint-rubrics.mjs";
@@ -104,6 +105,84 @@ export function formatWorktreeDoctorCheck(root = REPO_ROOT, { gitRunner = defaul
         ? "0 stale worktree dir(s)"
         : `${stale.length} stale dir(s): ${stale.join(", ")}`,
     fix: "Unlink any symlinked node_modules (`unlink <dir>/node_modules`), remove stale dirs (`rmdir`), and run `git worktree prune`.",
+  };
+}
+
+/**
+ * Summarize `.loop-studio/epic-state/*.json` (active, halted, reverify_needed,
+ * push_pending, diverged) for `harness:doctor`.
+ *
+ * @param {string} [root]
+ */
+export function formatEpicStateDoctorCheck(root = REPO_ROOT) {
+  const { epicStateDir } = resolveEpicStatePaths(root);
+  if (!fs.existsSync(epicStateDir)) {
+    return {
+      name: "Epic build state (.loop-studio/epic-state)",
+      ok: true,
+      detail: "0 epic state file(s)",
+      fix: "",
+    };
+  }
+
+  const files = fs
+    .readdirSync(epicStateDir)
+    .filter((name) => name.endsWith(".json") && !name.startsWith("."))
+    .sort();
+
+  if (files.length === 0) {
+    return {
+      name: "Epic build state (.loop-studio/epic-state)",
+      ok: true,
+      detail: "0 epic state file(s)",
+      fix: "",
+    };
+  }
+
+  let active = 0;
+  let halted = 0;
+  let reverifyNeeded = 0;
+  let pushPending = 0;
+  let diverged = 0;
+  let corrupt = 0;
+
+  for (const file of files) {
+    try {
+      const state = JSON.parse(fs.readFileSync(path.join(epicStateDir, file), "utf8"));
+      const wis = Object.values(state?.work_items || {});
+      const isHalted = Boolean(state?.halted) || wis.some((w) => w?.status === "halted");
+      const hasActiveWi = wis.some((w) => w?.status === "in_progress" || w?.status === "pr_open");
+      const hasIncomplete = wis.some((w) => w?.status !== "merged");
+
+      if (hasActiveWi || (!isHalted && hasIncomplete)) active += 1;
+      if (isHalted) halted += 1;
+      for (const w of wis) {
+        if (w?.status === "reverify_needed") reverifyNeeded += 1;
+      }
+      if (state?.push_status === "push_pending") pushPending += 1;
+      if (state?.push_status === "diverged") diverged += 1;
+    } catch {
+      corrupt += 1;
+    }
+  }
+
+  const ok =
+    halted === 0 && reverifyNeeded === 0 && pushPending === 0 && diverged === 0 && corrupt === 0;
+  const parts = [
+    `${files.length} epic(s)`,
+    `active: ${active}`,
+    `halted: ${halted}`,
+    `reverify_needed: ${reverifyNeeded}`,
+    `push_pending: ${pushPending}`,
+    `diverged: ${diverged}`,
+  ];
+  if (corrupt > 0) parts.push(`corrupt: ${corrupt}`);
+
+  return {
+    name: "Epic build state (.loop-studio/epic-state)",
+    ok,
+    detail: parts.join(", "),
+    fix: "Inspect halted/diverged/reverify_needed epics with `node harness/scripts/epic-build.mjs next --epic <slug>` or `git push origin epic/<num>-<slug>`.",
   };
 }
 
@@ -246,6 +325,7 @@ if (isMain) {
   checks.push(formatPrListenerDoctorCheck(REPO_ROOT));
   checks.push(formatWorktreeDoctorCheck(REPO_ROOT));
   checks.push(formatMainSyncDoctorCheck(REPO_ROOT));
+  checks.push(formatEpicStateDoctorCheck(REPO_ROOT));
 
   let failed = 0;
   for (const c of checks) {

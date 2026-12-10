@@ -4,10 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  formatEpicStateDoctorCheck,
   formatMainSyncDoctorCheck,
   formatTelemetryDoctorCheck,
   formatWorktreeDoctorCheck,
 } from "../../harness/scripts/doctor.mjs";
+import { readEpicState } from "../../harness/scripts/epic-build.mjs";
 import { HYGIENE_EXIT_CODE } from "../../harness/scripts/telemetry-hygiene.mjs";
 import {
   checkOffWorkItemChecklists,
@@ -20,6 +22,7 @@ import {
   reconcileClosedPr,
   reconcileMergedPr,
   resolveSharedStateDirs,
+  updateIssueStatus,
 } from "../../harness/scripts/ticket-telemetry.mjs";
 
 const tmpDirs: string[] = [];
@@ -940,5 +943,669 @@ describe("worktree-safe queue, file-issue, flush, PR reconciliation & doctor sta
       return { status: 0, stdout: "ok\n", stderr: "" };
     };
     expect(formatMainSyncDoctorCheck(repo, { gitRunner: inSyncRunner }).ok).toBe(true);
+  });
+
+  it("toggles mutually exclusive status labels, coalesces offline issue-status queue items, and flushes in dependency order", () => {
+    const repo = makeTempGitRepo();
+    const calls: string[][] = [];
+    let online = false;
+
+    const ghRunner = (args: string[]) => {
+      calls.push(args);
+      if (!online) return { status: 1, stdout: "", stderr: "network offline" };
+      if (args[0] === "label" && args[1] === "create") {
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "edit") {
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "list") {
+        return { status: 0, stdout: "[]", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "create") {
+        return {
+          status: 0,
+          stdout: "https://github.com/richardkabiling/loop-studio/issues/55\n",
+          stderr: "",
+        };
+      }
+      return { status: 0, stdout: "[]", stderr: "" };
+    };
+
+    const q1 = updateIssueStatus(
+      { root: repo, issueNumber: 34, state: "in_progress", noFlush: true },
+      { ghRunner },
+    );
+    expect(q1.status).toBe("queued");
+    expect(q1.coalesced).toBe(false);
+
+    const q2 = updateIssueStatus(
+      { root: repo, issueNumber: 34, state: "awaiting_epic_pr", noFlush: true },
+      { ghRunner },
+    );
+    expect(q2.status).toBe("queued");
+    expect(q2.coalesced).toBe(true);
+
+    const stateDirs = resolveSharedStateDirs(repo);
+    const statusFiles = fs
+      .readdirSync(stateDirs.queueDir)
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."));
+    expect(statusFiles).toHaveLength(1);
+    const queuedObj = JSON.parse(
+      fs.readFileSync(path.join(stateDirs.queueDir, statusFiles[0] || ""), "utf8"),
+    );
+    expect(queuedObj.state).toBe("awaiting_epic_pr");
+
+    const epicDir = path.join(repo, "docs", "sdlc", "004-demo");
+    fs.mkdirSync(epicDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(epicDir, "plan.md"),
+      "---\nepic_id: '004'\nslug: demo\nstatus: approved\ngithub_epic: '#28'\n---\n# Plan\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(epicDir, "work-items.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "demo",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-demo",
+        work_items: [{ id: "WI-1", title: "T", github_issue: "#TBD" }],
+      }),
+      "utf8",
+    );
+
+    fileIssue(
+      {
+        root: repo,
+        kind: "work-item",
+        artifactPath: "docs/sdlc/004-demo/work-items.json",
+        symbolicKey: "wi:WI-1",
+        workItemId: "WI-1",
+        title: "WI-1",
+        body: "body",
+        queueOnly: true,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const symStatus = updateIssueStatus(
+      { root: repo, targetKey: "wi:WI-1", state: "in_progress", noFlush: true },
+      { ghRunner },
+    );
+    expect(symStatus.status).toBe("queued");
+
+    online = true;
+    calls.length = 0;
+    const flushRes = flushQueue({ root: repo }, { ghRunner });
+    expect(flushRes.failed).toEqual([]);
+    expect(flushRes.created).toHaveLength(1);
+    expect(flushRes.created[0].issueNumber).toBe(55);
+    expect(flushRes.statusUpdated).toHaveLength(2);
+    expect(
+      flushRes.statusUpdated.map((u: { issueNumber: number; state: string }) => [
+        u.issueNumber,
+        u.state,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [34, "awaiting_epic_pr"],
+        [55, "in_progress"],
+      ]),
+    );
+
+    expect(
+      calls.some(
+        (a) => a[0] === "label" && a[1] === "create" && a[2] === "status:awaiting-epic-pr",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (a) =>
+          a[0] === "issue" &&
+          a[1] === "edit" &&
+          a[2] === "34" &&
+          a.includes("--add-label") &&
+          a.includes("status:awaiting-epic-pr") &&
+          a.includes("--remove-label") &&
+          a.includes("status:in-progress"),
+      ),
+    ).toBe(true);
+  });
+
+  it("reconciles wi-to-epic, epic-to-main, out-of-order trunk wi-to-main, unmerged CLOSED, and doctor epic-state", () => {
+    const repo = makeTempGitRepo();
+    const epicDir = path.join(repo, "docs", "sdlc", "004-reconcile");
+    fs.mkdirSync(epicDir, { recursive: true });
+    const manifestPath = "docs/sdlc/004-reconcile/work-items.json";
+    fs.writeFileSync(
+      path.join(repo, manifestPath),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "reconcile",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-reconcile",
+        work_items: [
+          {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["a.ts"],
+          },
+          {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["b.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+
+    const stateDir = path.join(repo, ".loop-studio", "epic-state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stateDir, "004.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "reconcile",
+        github_epic: "#28",
+        branch_mode: "epic",
+        epic_branch: "epic/28-reconcile",
+        push_status: "push_pending",
+        halted: false,
+        halt_reason: null,
+        leases: { "WI-1": ["a.ts"], "WI-2": ["b.ts"] },
+        work_items: {
+          "WI-1": {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            status: "pr_open",
+            owned_paths: ["a.ts"],
+            pr_number: 201,
+          },
+          "WI-2": {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            status: "reverify_needed",
+            owned_paths: ["b.ts"],
+            pr_number: null,
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const docWarn = formatEpicStateDoctorCheck(repo);
+    expect(docWarn.ok).toBe(false);
+    expect(docWarn.detail).toContain("1 epic(s)");
+    expect(docWarn.detail).toContain("reverify_needed: 1");
+    expect(docWarn.detail).toContain("push_pending: 1");
+
+    const mock = createGhMock({
+      issues: [
+        {
+          number: 28,
+          title: "Epic #28",
+          body: "Epic",
+          url: "https://github.com/richardkabiling/loop-studio/issues/28",
+        },
+        {
+          number: 31,
+          title: "WI-1",
+          body: "### Tasks\n- [ ] Task 1\n",
+          url: "https://github.com/richardkabiling/loop-studio/issues/31",
+        },
+        {
+          number: 32,
+          title: "WI-2",
+          body: "### Tasks\n- [ ] Task 2\n",
+          url: "https://github.com/richardkabiling/loop-studio/issues/32",
+        },
+      ],
+    });
+    const closedIssues: number[] = [];
+    const labelEdits: string[][] = [];
+    const ghRunner = (args: string[]) => {
+      if (args[0] === "label" && args[1] === "create") return { status: 0, stdout: "", stderr: "" };
+      if (
+        args[0] === "issue" &&
+        args[1] === "edit" &&
+        (args.includes("--add-label") || args.includes("--remove-label"))
+      ) {
+        labelEdits.push(args);
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "close") {
+        closedIssues.push(Number(args[2]));
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return mock.runner(args);
+    };
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 201,
+        canonicalIssue: 31,
+        epicId: "004",
+        slug: "reconcile",
+        workItemId: "WI-1",
+        prScope: "wi-to-epic",
+        baseBranch: "epic/28-reconcile",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const wiToEpicRes = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 201,
+        prInfo: {
+          state: "MERGED",
+          baseRefName: "epic/28-reconcile",
+          mergedAt: "2026-12-10T01:00:00Z",
+        },
+      },
+      { ghRunner },
+    );
+    expect(wiToEpicRes.scope).toBe("epic");
+    expect(wiToEpicRes.milestoneId).toBeNull();
+    expect(closedIssues).toEqual([]);
+    expect(readEpicState(repo, "004")?.work_items["WI-1"].status).toBe("built_local");
+    expect(labelEdits.some((a) => a[2] === "31" && a.includes("status:awaiting-epic-pr"))).toBe(
+      true,
+    );
+
+    const s2 = readEpicState(repo, "004");
+    s2.work_items["WI-2"].status = "pr_open";
+    fs.writeFileSync(path.join(stateDir, "004.json"), JSON.stringify(s2), "utf8");
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 202,
+        canonicalIssue: 32,
+        epicId: "004",
+        slug: "reconcile",
+        workItemId: "WI-2",
+        prScope: "wi-to-epic",
+        baseBranch: "epic/28-reconcile",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const stateDirs = resolveSharedStateDirs(repo);
+    fs.writeFileSync(
+      path.join(stateDirs.queueDir, "001-dist.json"),
+      JSON.stringify({
+        id: "001-dist",
+        type: "publish-telemetry",
+        record: { gate: "distributed", links: { pr_number: 202 } },
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(stateDirs.queueDir, "002-local.json"),
+      JSON.stringify({
+        id: "002-local",
+        type: "publish-telemetry",
+        record: { gate: "local", links: { pr_number: 202 } },
+      }),
+      "utf8",
+    );
+
+    const closedRes = reconcileClosedPr(
+      { root: repo, prNumber: 202, repo: "richardkabiling/loop-studio" },
+      { ghRunner },
+    ) as { status: string; removedPendingPr?: boolean; removedQueueItems?: number };
+    expect(closedRes.removedPendingPr).toBe(true);
+    expect(closedRes.removedQueueItems).toBe(1);
+    expect(fs.existsSync(path.join(stateDirs.queueDir, "002-local.json"))).toBe(true);
+    expect(readEpicState(repo, "004")?.work_items["WI-2"].status).toBe("in_progress");
+    expect(labelEdits.some((a) => a[2] === "32" && a.includes("status:in-progress"))).toBe(true);
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 203,
+        canonicalIssue: 28,
+        epicId: "004",
+        slug: "reconcile",
+        prScope: "epic-to-main",
+        baseBranch: "main",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const epicMerge = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 203,
+        prInfo: {
+          state: "MERGED",
+          baseRefName: "main",
+          mergedAt: "2026-12-10T02:00:00Z",
+          mergeCommit: { oid: "m203" },
+        },
+      },
+      { ghRunner },
+    );
+    expect(epicMerge.prScope).toBe("epic-to-main");
+    expect(epicMerge.milestoneId).toContain(":distributed:pr-203");
+    expect(epicMerge.checkedOffIssues).toEqual([31, 32]);
+    expect(readEpicState(repo, "004")?.work_items["WI-1"].status).toBe("merged");
+    expect(readEpicState(repo, "004")?.work_items["WI-2"].status).toBe("merged");
+
+    fs.writeFileSync(
+      path.join(repo, manifestPath),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "reconcile",
+        github_epic: "#28",
+        branch_mode: "trunk",
+        work_items: [
+          {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["a.ts"],
+          },
+          {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["b.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(stateDir, "004.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "reconcile",
+        github_epic: "#28",
+        branch_mode: "trunk",
+        push_status: "pushed",
+        halted: false,
+        leases: {},
+        work_items: {
+          "WI-1": {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            status: "pr_open",
+            owned_paths: ["a.ts"],
+          },
+          "WI-2": {
+            id: "WI-2",
+            title: "Two",
+            target: "harness-runtime",
+            github_issue: "#32",
+            status: "pr_open",
+            owned_paths: ["b.ts"],
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 204,
+        canonicalIssue: 32,
+        epicId: "004",
+        slug: "reconcile",
+        workItemId: "WI-2",
+        prScope: "wi-to-main",
+        baseBranch: "main",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const trunkFirst = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 204,
+        prInfo: { state: "MERGED", baseRefName: "main", mergedAt: "2026-12-10T03:00:00Z" },
+      },
+      { ghRunner },
+    );
+    expect(trunkFirst.parentEpicClosed).toBe(false);
+    expect(closedIssues).toEqual([]);
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 205,
+        canonicalIssue: 31,
+        epicId: "004",
+        slug: "reconcile",
+        workItemId: "WI-1",
+        prScope: "wi-to-main",
+        baseBranch: "main",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner },
+    );
+    const trunkLast = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 205,
+        prInfo: { state: "MERGED", baseRefName: "main", mergedAt: "2026-12-10T03:05:00Z" },
+      },
+      { ghRunner },
+    );
+    expect(trunkLast.parentEpicClosed).toBe(true);
+    expect(trunkLast.parentEpicMilestoneId).toContain("epic-004:build:distributed:pr-205");
+    expect(closedIssues).toEqual([28]);
+  });
+
+  it("avoids in-place overwrite when .flush.lock is held (F-1) and retries failed gh issue close on wi-to-main (F-2)", () => {
+    const repo = makeTempGitRepo();
+    const stateDirs = resolveSharedStateDirs(repo);
+    const offlineGh = () => ({ status: 1, stdout: "", stderr: "offline" });
+
+    // F-1: Queue initial status while unlocked
+    const first = updateIssueStatus(
+      { root: repo, issueNumber: 44, state: "in_progress", noFlush: true },
+      { ghRunner: offlineGh },
+    );
+    expect(first.status).toBe("queued");
+
+    // Simulate active .flush.lock held by concurrent flushQueue
+    fs.mkdirSync(path.dirname(stateDirs.flushLockPath), { recursive: true });
+    fs.writeFileSync(
+      stateDirs.flushLockPath,
+      JSON.stringify({
+        pid: process.pid,
+        token: "active-flush",
+        acquired_at: new Date().toISOString(),
+        ttl_ms: 60000,
+      }),
+      "utf8",
+    );
+
+    const second = updateIssueStatus(
+      { root: repo, issueNumber: 44, state: "awaiting_epic_pr", noFlush: true },
+      { ghRunner: offlineGh },
+    );
+    expect(second.status).toBe("queued");
+    expect(second.coalesced).toBe(false);
+    expect(second.queueFile).not.toBe(first.queueFile);
+
+    const queueFiles = fs
+      .readdirSync(stateDirs.queueDir)
+      .filter((f) => f.endsWith(".json") && !f.startsWith("."));
+    expect(queueFiles).toHaveLength(2);
+
+    // Release lock and flush -> coalesces both files and applies latest state
+    fs.unlinkSync(stateDirs.flushLockPath);
+    const appliedStates: string[] = [];
+    const onlineGh = (args: string[]) => {
+      if (args[0] === "label" && args[1] === "create") return { status: 0, stdout: "", stderr: "" };
+      if (args[0] === "issue" && args[1] === "edit") {
+        appliedStates.push(args.join(" "));
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return { status: 0, stdout: "[]", stderr: "" };
+    };
+    const flushRes = flushQueue({ root: repo }, { ghRunner: onlineGh });
+    expect(flushRes.statusUpdated).toHaveLength(1);
+    expect(flushRes.statusUpdated[0].state).toBe("awaiting_epic_pr");
+    expect(appliedStates).toHaveLength(1);
+    expect(appliedStates[0]).toContain("status:awaiting-epic-pr");
+
+    // F-2: gh issue close failure on wi-to-main throws before unlinking pending-prs/pr-206.json, enabling retry
+    const epicDir = path.join(repo, "docs", "sdlc", "004-retry");
+    fs.mkdirSync(epicDir, { recursive: true });
+    const manifestPath = "docs/sdlc/004-retry/work-items.json";
+    fs.writeFileSync(
+      path.join(repo, manifestPath),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "retry",
+        github_epic: "#28",
+        branch_mode: "trunk",
+        work_items: [
+          {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            depends_on: [],
+            ac_ids: ["AC-007"],
+            owned_paths: ["a.ts"],
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const epicStateDir = path.join(repo, ".loop-studio", "epic-state");
+    fs.mkdirSync(epicStateDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(epicStateDir, "004.json"),
+      JSON.stringify({
+        epic_id: "004",
+        slug: "retry",
+        github_epic: "#28",
+        branch_mode: "trunk",
+        push_status: "pushed",
+        halted: false,
+        leases: {},
+        work_items: {
+          "WI-1": {
+            id: "WI-1",
+            title: "One",
+            target: "harness-runtime",
+            github_issue: "#31",
+            status: "pr_open",
+            owned_paths: ["a.ts"],
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    let failClose = true;
+    const mock = createGhMock({
+      issues: [
+        {
+          number: 28,
+          title: "Epic #28",
+          body: "Epic",
+          url: "https://github.com/richardkabiling/loop-studio/issues/28",
+        },
+        {
+          number: 31,
+          title: "WI-1",
+          body: "### Tasks\n- [ ] Task 1\n",
+          url: "https://github.com/richardkabiling/loop-studio/issues/31",
+        },
+      ],
+    });
+    const retryGh = (args: string[]) => {
+      if (args[0] === "label" && args[1] === "create") return { status: 0, stdout: "", stderr: "" };
+      if (
+        args[0] === "issue" &&
+        args[1] === "edit" &&
+        (args.includes("--add-label") || args.includes("--remove-label"))
+      ) {
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      if (args[0] === "issue" && args[1] === "close") {
+        if (failClose) return { status: 1, stdout: "", stderr: "transient close error" };
+        return { status: 0, stdout: "", stderr: "" };
+      }
+      return mock.runner(args);
+    };
+
+    publishEvidence(
+      {
+        root: repo,
+        prNumber: 206,
+        canonicalIssue: 31,
+        epicId: "004",
+        slug: "retry",
+        workItemId: "WI-1",
+        prScope: "wi-to-main",
+        baseBranch: "main",
+        manifestPath,
+        noFlush: true,
+      },
+      { ghRunner: retryGh },
+    );
+
+    const prTrackerFile = path.join(stateDirs.pendingPrsDir, "pr-206.json");
+    expect(() =>
+      reconcileMergedPr(
+        {
+          root: repo,
+          prNumber: 206,
+          prInfo: { state: "MERGED", baseRefName: "main", mergedAt: "2026-12-10T05:00:00Z" },
+        },
+        { ghRunner: retryGh },
+      ),
+    ).toThrow(/gh issue close #28 failed/);
+    expect(fs.existsSync(prTrackerFile)).toBe(true);
+
+    failClose = false;
+    const retryRes = reconcileMergedPr(
+      {
+        root: repo,
+        prNumber: 206,
+        prInfo: { state: "MERGED", baseRefName: "main", mergedAt: "2026-12-10T05:00:00Z" },
+      },
+      { ghRunner: retryGh },
+    );
+    expect(retryRes.parentEpicClosed).toBe(true);
+    expect(fs.existsSync(prTrackerFile)).toBe(false);
   });
 });
