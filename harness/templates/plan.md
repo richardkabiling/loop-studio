@@ -1,8 +1,8 @@
 ---
 epic_id: "000"
 intent_ref: "./intent.md"
-branch_mode: trunk # trunk | epic
-epic_branch: null # e.g. epic/12-slug when branch_mode is epic
+branch_mode: epic # epic (standard default) | trunk (explicit opt-in)
+epic_branch: epic/000-slug # epic/<epic-num>-<slug> when branch_mode is epic; null when trunk
 status: draft
 ---
 
@@ -10,8 +10,8 @@ status: draft
 
 ## Branching & Sequencing Strategy
 
-<!-- Keep slicing, wave ceremony, and verification commands aligned with repo & plan proportionality_notes and loop.yaml target tiers -->
-- **Branch mode:** `trunk` *(or `epic` with concrete justification)*
+<!-- Standard epics quietly default to branch_mode: epic; keep slicing and verify commands proportional to loop.yaml targets -->
+- **Branch mode:** `epic` (`epic/<epic-num>-<slug>` off `main`; dynamic DAG via `depends_on[]` + exclusive runtime `owned_paths[]` leasing)
 - **Machine-readable manifest:** `./work-items.json`
 
 ## AC Coverage Matrix
@@ -20,9 +20,8 @@ status: draft
 | :--- | :--- | :--- |
 | `AC-001` | `WI-1` | <!-- Observable check / test command --> |
 
-## Execution Waves (Disjoint Owned Paths per Wave)
+## Dependency Graph & Owned Paths
 
-### Wave 1
 - **WI-1 — <Title>** (`target: <id>`, GitHub Issue `#TBD`)
   - **Depends on:** none
   - **Owned paths:** `<glob>`

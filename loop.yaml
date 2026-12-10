@@ -24,12 +24,21 @@ planning:
     - work-item # GitHub Child Issue (type:work-item)
     - task # Markdown checklist inside Work Item
   branching:
-    default_mode: trunk # wi/<issue-num>-<slug> -> main
-    opt_in_epic_branch: true # epic/<epic-num>-<slug> only when Plan sets branch_mode: epic
+    default_mode: epic # epic/<epic-num>-<slug> -> main (standard epics default); independent/fast-tier builds default to trunk
+    opt_in_trunk_branch: true # trunk (wi/<issue-num>-<slug> -> main) when Plan explicitly sets branch_mode: trunk
     spec_pr_prefix: spec/
     work_item_prefix: wi/
     epic_prefix: epic/
     merge_strategy: squash
+  build_gating:
+    epic_auto_local_gate: true
+    work_item_manual_gate: true
+    consolidated_epic_pr_pause: true
+    incremental_epic_push: true
+    overrides:
+      approve_per_wi: "--approve-per-wi"
+      pr_per_wi: "--pr-per-wi"
+      auto_open_epic_pr: "--auto-open-epic-pr"
   artifacts_root: docs/sdlc
 
 model_routing:
@@ -129,6 +138,7 @@ gates:
 
 triage_cascade:
   provider: typesafe-jev
+  concurrency: 4
   formulation: axis-1to1 # 1:1 dynamically generated from lenses/axis-*.yaml + evidence_grounded Noul
   dedupe_formulation: priorNoulChoice # O(N) 1-vs-earlier Noul + speculative Choice (--dedupe)
   default_mode: primary # primary (100% Jev argmax; System-2 is hard fallback only) | shadow | system2-only
@@ -155,6 +165,7 @@ system1_guards:
     fallback_on_missing_key_or_error: warn
   test_guard:
     script: harness/scripts/jev-test-guard.mjs
+    concurrency: 4
     formulation: guardChoice + testProportionalityChoice # 3-option test-weakening Choice + 3-option test-proportionality/tier Choice
     allow_max_prob: 0.35
     block_min_prob: 0.88
@@ -176,6 +187,10 @@ telemetry:
   canonical_precedence: issue_first # issue when linked; pr fallback only when no linked issue exists
   queue_dir: .loop-studio/publish-queue # resolved relative to git common dir
   pending_prs_dir: .loop-studio/pending-prs # resolved relative to git common dir
+  epic_state_dir: .loop-studio/epic-state # resolved relative to git common dir
+  status_labels:
+    in_progress: "status:in-progress"
+    awaiting_epic_pr: "status:awaiting-epic-pr"
   max_telemetry_comment_bytes: 16384
   max_evidence_comment_bytes: 24576
   ticket_filing_policy:
@@ -249,7 +264,7 @@ phases:
     skill: loop-build
     recommended_session_tier: author
     per_work_item: true
-    artifact: "PR on wi/<issue-num>-<slug>"
+    artifact: "Branch epic/<num>-<slug> -> PR to main (epic default) | PR on wi/<issue-num>-<slug> (WI / fast-tier / opt-in trunk)"
     steps:
       frontier_exploration: empty # Empty on standard; brief inline confirm on routine/expedited/emergency
       authoring: required

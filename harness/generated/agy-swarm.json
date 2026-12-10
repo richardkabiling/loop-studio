@@ -12,11 +12,11 @@
   "agents": {
     "builder": {
       "name": "builder",
-      "description": "Implements a single Work Item inside its own git worktree and owned file paths, following TDD and Tier 0-1 verification.",
+      "description": "Implements a single Work Item directly inside an orchestrator-managed git worktree and declared owned_paths[], following TDD and Tier 0-1 verification.",
       "modelTier": "author",
       "model": "gemini-4-hydrogen-medium",
       "readOnly": false,
-      "workspace": "share",
+      "workspace": "inherit",
       "killAfterRound": false,
       "maxTurns": 30,
       "maxDepth": 1,

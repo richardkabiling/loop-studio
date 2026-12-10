@@ -63,7 +63,10 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
     expect(agyManifest.agents.explorer.model).toBe("gemini-4-hydrogen-low");
     expect(agyManifest.agents.builder.model).toBe("gemini-4-hydrogen-medium");
     expect(agyManifest.agents.builder.readOnly).toBe(false);
-    expect(agyManifest.agents.builder.workspace).toBe("share");
+    expect(agyManifest.agents.builder.workspace).toBe("inherit");
+
+    const claudeBuilder = outputs.get(".claude/agents/builder.md") || "";
+    expect(claudeBuilder).not.toContain("isolation: worktree");
 
     const codexConfig = outputs.get(".codex/config.toml") || "";
     expect(codexConfig).toContain("max_threads = 7");
@@ -255,9 +258,44 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
       expect(content).toContain("## 1. Frontier Exploration");
       expect(content).toContain("## 2. Authoring");
     }
-    expect(fs.readFileSync(".agents/skills/loop/SKILL.md", "utf8")).toContain(
-      ".loop-studio/pr-listener/",
-    );
+    const loopSkill = fs.readFileSync(".agents/skills/loop/SKILL.md", "utf8");
+    expect(loopSkill).toContain(".loop-studio/pr-listener/");
+    expect(loopSkill).toContain(".loop-studio/epic-state/");
+
+    const loopPlanSkill = fs.readFileSync(".agents/skills/loop-plan/SKILL.md", "utf8");
+    expect(loopPlanSkill).toContain("branch_mode: epic");
+    expect(loopPlanSkill).toContain("depends_on");
+
+    const loopBuildSkill = fs.readFileSync(".agents/skills/loop-build/SKILL.md", "utf8");
+    expect(loopBuildSkill).toContain("epic-build.mjs");
+    expect(loopBuildSkill).toContain("telemetry:status");
+    expect(loopBuildSkill).toContain("--approve-per-wi");
+    expect(loopBuildSkill).toContain("--pr-per-wi");
+    expect(loopBuildSkill).toContain("--auto-open-epic-pr");
+    expect(loopBuildSkill).toContain("LOOP_PHASE=build");
+
+    expect(loop.planning.branching).toMatchObject({
+      default_mode: "epic",
+      opt_in_trunk_branch: true,
+    });
+    expect(loop.planning.build_gating).toMatchObject({
+      epic_auto_local_gate: true,
+      work_item_manual_gate: true,
+      consolidated_epic_pr_pause: true,
+      incremental_epic_push: true,
+      overrides: {
+        approve_per_wi: "--approve-per-wi",
+        pr_per_wi: "--pr-per-wi",
+        auto_open_epic_pr: "--auto-open-epic-pr",
+      },
+    });
+    expect(loop.telemetry.epic_state_dir).toBe(".loop-studio/epic-state");
+    expect(loop.telemetry.status_labels).toEqual({
+      in_progress: "status:in-progress",
+      awaiting_epic_pr: "status:awaiting-epic-pr",
+    });
+    expect(loop.triage_cascade.concurrency).toBe(4);
+    expect(loop.system1_guards.test_guard.concurrency).toBe(4);
 
     // loop.yaml canonical frontier_exploration spine, GRAPES catalog, and gates.distributed caps (Epic 003 WI-6)
     expect(loop.frontier_exploration?.mnemonic).toBe("GRAPES");
