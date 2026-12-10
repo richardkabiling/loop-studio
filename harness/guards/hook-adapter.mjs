@@ -68,7 +68,13 @@ function parseToolPayload(tool, payload) {
 
 export function runHookAdapter(tool, payload, options = {}) {
   const normalized = parseToolPayload(tool, payload);
-  const result = evaluateToolEvent(normalized, options);
+  const cwd =
+    options.cwd ||
+    payload?.cwd ||
+    payload?.working_directory ||
+    payload?.toolCall?.cwd ||
+    payload?.tool_input?.cwd;
+  const result = evaluateToolEvent(normalized, cwd ? { ...options, cwd } : options);
 
   if (tool === "agy") {
     // CRITICAL: Antigravity hooks fail OPEN on non-zero exit codes.

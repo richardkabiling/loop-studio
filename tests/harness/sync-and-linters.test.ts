@@ -96,7 +96,7 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
     expect(lintSecrets().errors).toEqual([]);
   });
 
-  it("detects cyclic DAGs, wave path collisions, wave worktree cap overflow, and unmapped AC IDs in work-items.json", () => {
+  it("validates dynamic DAGs, epic_branch format, non-empty owned_paths[], AC coverage, and retires mandatory wave barriers", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "loop-artifacts-"));
     try {
       fs.writeFileSync(
@@ -112,7 +112,8 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
       fs.writeFileSync(
         path.join(epicDir, "work-items.json"),
         JSON.stringify({
-          branch_mode: "trunk",
+          branch_mode: "epic",
+          epic_branch: "invalid-branch-name",
           work_items: [
             {
               id: "WI-1",
@@ -135,7 +136,7 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
               target: "server",
               wave: 1,
               depends_on: [],
-              owned_paths: ["packages/server/other.ts"],
+              owned_paths: [],
               ac_ids: [],
             },
           ],
@@ -144,9 +145,47 @@ describe("four-tool sync, linters, context-pack, and repo-infra", () => {
 
       const res = lintArtifacts(tmp);
       expect(res.errors.some((e) => e.includes("cycle"))).toBe(true);
-      expect(res.errors.some((e) => e.includes("wave 1 collision"))).toBe(true);
-      expect(res.errors.some((e) => e.includes("parallel_worktrees_max (2)"))).toBe(true);
+      expect(res.errors.some((e) => e.includes("epic_branch"))).toBe(true);
+      expect(res.errors.some((e) => e.includes("owned_paths"))).toBe(true);
       expect(res.errors.some((e) => e.includes("AC-002"))).toBe(true);
+      // Mandatory wave barriers retired: no wave collision or wave worktree cap errors
+      expect(res.errors.some((e) => e.includes("wave 1 collision"))).toBe(false);
+      expect(res.errors.some((e) => e.includes("parallel_worktrees_max"))).toBe(false);
+
+      // Valid dynamic DAG with omitted wave on WI-1 and optional legacy numeric wave on WI-2/WI-3
+      fs.writeFileSync(
+        path.join(epicDir, "work-items.json"),
+        JSON.stringify({
+          branch_mode: "epic",
+          epic_branch: "epic/42-dynamic-dag",
+          work_items: [
+            {
+              id: "WI-1",
+              target: "schema",
+              depends_on: [],
+              owned_paths: ["packages/schema/**"],
+              ac_ids: ["AC-001"],
+            },
+            {
+              id: "WI-2",
+              target: "server",
+              wave: 1,
+              depends_on: ["WI-1"],
+              owned_paths: ["packages/schema/src/**"],
+              ac_ids: ["AC-002"],
+            },
+            {
+              id: "WI-3",
+              target: "server",
+              wave: 1,
+              depends_on: [],
+              owned_paths: ["packages/server/other.ts"],
+              ac_ids: [],
+            },
+          ],
+        }),
+      );
+      expect(lintArtifacts(tmp).errors).toEqual([]);
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
