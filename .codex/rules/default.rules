@@ -8,9 +8,271 @@ prefix_rule(
 )
 
 prefix_rule(
+    pattern = ["git", "push", "-f"],
+    decision = "block",
+    justification = "Destructive force-push (-f) is forbidden; use normal PR branches.",
+    match = ["git push -f origin main"],
+    not_match = ["git push origin wi/1-demo"],
+)
+
+prefix_rule(
     pattern = ["git", "reset", "--hard"],
     decision = "block",
     justification = "Destructive git reset --hard is forbidden.",
     match = ["git reset --hard HEAD~1"],
     not_match = ["git status"],
+)
+
+prefix_rule(
+    pattern = ["git", "clean", "-f"],
+    decision = "block",
+    justification = "Destructive git clean -f is forbidden.",
+    match = ["git clean -fd"],
+    not_match = ["git status"],
+)
+
+prefix_rule(
+    pattern = ["git", "branch", "-D", "main"],
+    decision = "block",
+    justification = "Deleting default branch main is forbidden.",
+    match = ["git branch -D main"],
+    not_match = ["git branch -d improve/demo"],
+)
+
+prefix_rule(
+    pattern = ["git", "branch", "-D", "master"],
+    decision = "block",
+    justification = "Deleting default branch master is forbidden.",
+    match = ["git branch -D master"],
+    not_match = ["git branch -d improve/demo"],
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "merge"],
+    decision = "block",
+    justification = "PR merges require explicit human authority.",
+    match = ["gh pr merge 40"],
+    not_match = ["gh pr view 40"],
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "check:tier0"],
+    decision = "allow",
+    justification = "Safe deterministic Tier 0 suite.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "check:gate-freshness"],
+    decision = "allow",
+    justification = "Safe SHA-256 freshness check.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "test:tier1"],
+    decision = "allow",
+    justification = "Safe Tier 1 Vitest suite.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:rubrics"],
+    decision = "allow",
+    justification = "Safe rubric linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:skills"],
+    decision = "allow",
+    justification = "Safe skill linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:artifacts"],
+    decision = "allow",
+    justification = "Safe artifact linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:kb"],
+    decision = "allow",
+    justification = "Safe KB linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:docs-truth"],
+    decision = "allow",
+    justification = "Safe docs-truth linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:secrets"],
+    decision = "allow",
+    justification = "Safe secret linter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "lint:biome"],
+    decision = "allow",
+    justification = "Safe Biome check.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "format"],
+    decision = "allow",
+    justification = "Safe Biome formatter.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "typecheck"],
+    decision = "allow",
+    justification = "Safe TypeScript typecheck.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "harness:check"],
+    decision = "allow",
+    justification = "Safe four-tool drift check.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "harness:sync"],
+    decision = "allow",
+    justification = "Safe four-tool adapter sync.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "harness:doctor"],
+    decision = "allow",
+    justification = "Safe preflight doctor.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "frontier"],
+    decision = "allow",
+    justification = "Safe Exploration Tree CLI.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "jev:frontier"],
+    decision = "allow",
+    justification = "Safe System-1 frontier router.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "context:pack"],
+    decision = "allow",
+    justification = "Safe context-pack builder.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "telemetry:status"],
+    decision = "allow",
+    justification = "Safe WI status marker.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "telemetry:flush"],
+    decision = "allow",
+    justification = "Safe telemetry queue flush.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "telemetry:evidence"],
+    decision = "allow",
+    justification = "Safe PR evidence upsert.",
+)
+
+prefix_rule(
+    pattern = ["npm", "run", "build:epic"],
+    decision = "allow",
+    justification = "Safe epic DAG orchestrator.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/context-pack.mjs"],
+    decision = "allow",
+    justification = "Safe context-pack CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/frontier.mjs"],
+    decision = "allow",
+    justification = "Safe Exploration Tree CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/gate-receipt.mjs"],
+    decision = "allow",
+    justification = "Safe gate receipt CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/jev-frontier.mjs"],
+    decision = "allow",
+    justification = "Safe Jev frontier CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/jev-triage.mjs"],
+    decision = "allow",
+    justification = "Safe Jev triage CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/lens-assemble.mjs", "route"],
+    decision = "allow",
+    justification = "Safe lens router.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/lens-assemble.mjs", "judge"],
+    decision = "allow",
+    justification = "Safe judge assembler.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/pr-listen.mjs"],
+    decision = "allow",
+    justification = "Safe PR listener CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/epic-build.mjs"],
+    decision = "allow",
+    justification = "Safe epic-build CLI.",
+)
+
+prefix_rule(
+    pattern = ["git", "status"],
+    decision = "allow",
+    justification = "Read-only git status.",
+)
+
+prefix_rule(
+    pattern = ["git", "diff"],
+    decision = "allow",
+    justification = "Read-only git diff.",
+)
+
+prefix_rule(
+    pattern = ["git", "log"],
+    decision = "allow",
+    justification = "Read-only git log.",
+)
+
+prefix_rule(
+    pattern = ["gh", "issue", "list"],
+    decision = "allow",
+    justification = "Read-only GitHub issue list.",
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "view"],
+    decision = "allow",
+    justification = "Read-only GitHub PR view.",
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "checks"],
+    decision = "allow",
+    justification = "Read-only GitHub PR checks.",
 )

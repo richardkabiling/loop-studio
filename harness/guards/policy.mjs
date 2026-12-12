@@ -486,9 +486,12 @@ export function checkShellCommand(command, env = process.env, options = {}) {
   }
 
   // G2: Human checkpoint before starting Round 1 non-build Local Gate lens review
+  const isLensReviewCmd =
+    /\blens-assemble\.mjs\s+review\b/i.test(command) ||
+    (/\bnpm\s+run\s+lens:assemble\b/i.test(command) && /\breview\b/i.test(command));
   if (
     env.LOOP_ALLOW_LOCAL_GATE !== "1" &&
-    /\blens-assemble\.mjs\s+review\b/i.test(command) &&
+    isLensReviewCmd &&
     /--phase\s+(intent|design|plan|improve)\b/i.test(command) &&
     (!/--round\s+\d+/.test(command) || /--round\s+1\b/.test(command))
   ) {
@@ -498,29 +501,40 @@ export function checkShellCommand(command, env = process.env, options = {}) {
     };
   }
 
-  // G4: Block publishing draft artifacts or stale Local Gate receipts
-  if (/\bticket-telemetry\.mjs\s+(publish|file-issue)\b/i.test(command)) {
-    const artMatch = command.match(/--artifact\s+([^\s'"]+)/);
-    const phaseMatch = command.match(/--phase\s+([^\s'"]+)/);
-    const targetMatch = command.match(/--target\s+([^\s'"]+)/);
-    if (artMatch?.[1]) {
+  // G4: Block publishing draft artifacts or stale Local Gate receipts (both node and npm run aliases)
+  const isTelemetryPublishCmd =
+    /\bticket-telemetry\.mjs\s+(publish|file-issue)\b/i.test(command) ||
+    /\bnpm\s+run\s+telemetry:(publish|file-issue)\b/i.test(command);
+  if (isTelemetryPublishCmd) {
+    const tokens = tokenizeShellSegment(command);
+    const readFlag = (name) => {
+      for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i] === name && tokens[i + 1]) return tokens[i + 1];
+        if (tokens[i].startsWith(`${name}=`)) return tokens[i].slice(name.length + 1);
+      }
+      return null;
+    };
+    const artifactArg = readFlag("--artifact");
+    const phaseArg = readFlag("--phase");
+    const targetArg = readFlag("--target");
+    if (artifactArg) {
       const resolvedRoot = safeRealpath(options.repoRoot || DEFAULT_REPO_ROOT);
-      const artAbs = path.isAbsolute(artMatch[1])
-        ? artMatch[1]
-        : path.join(resolvedRoot, artMatch[1]);
+      const artAbs = path.isAbsolute(artifactArg)
+        ? artifactArg
+        : path.join(resolvedRoot, artifactArg);
       if (fs.existsSync(artAbs)) {
         const { data } = parseFrontmatter(fs.readFileSync(artAbs, "utf8"));
         if (data?.status === "draft") {
           return {
             decision: "deny",
-            reason: `Blocked telemetry publish: '${artMatch[1]}' still has status: draft. Approve and update status: approved first.`,
+            reason: `Blocked telemetry publish: '${artifactArg}' still has status: draft. Approve and update status: approved first.`,
           };
         }
-        if (phaseMatch?.[1]) {
+        if (phaseArg) {
           const check = verifyGateReceipt({
-            phase: phaseMatch[1],
+            phase: phaseArg,
             artifactPath: artAbs,
-            target: targetMatch?.[1] || null,
+            target: targetArg || null,
             root: resolvedRoot,
           });
           if (!check.ok && check.stale) {
@@ -531,6 +545,13 @@ export function checkShellCommand(command, env = process.env, options = {}) {
           }
         }
       }
+    }
+    if (env.LOOP_ALLOW_PUBLISH !== "1" && !/--approval-status\s+plan_authorized\b/i.test(command)) {
+      return {
+        decision: "ask",
+        reason:
+          "Publishing telemetry or filing GitHub issue. Confirm human local approval is complete.",
+      };
     }
   }
 

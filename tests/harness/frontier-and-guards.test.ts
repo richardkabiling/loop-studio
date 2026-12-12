@@ -379,7 +379,7 @@ describe("Exploration Tree (frontier.mjs), Jev frontier routers, freshness recei
     );
     expect(askGate.decision).toBe("ask");
 
-    // G4: telemetry:publish on stale receipt -> DENY
+    // G4: telemetry:publish on stale receipt -> DENY (both node and npm run forms)
     writeGateReceipt({ phase: "intent", artifactPath: intentFile, round: 1, root: repo });
     fs.appendFileSync(intentFile, "\n- **AC-099:** Sneaky post-gate edit.\n", "utf8");
     const denyStalePublish = checkShellCommand(
@@ -388,5 +388,44 @@ describe("Exploration Tree (frontier.mjs), Jev frontier routers, freshness recei
       { repoRoot: repo },
     );
     expect(denyStalePublish.decision).toBe("deny");
+
+    const denyNpmPublish = checkShellCommand(
+      'npm run telemetry:publish -- --phase "intent" --artifact "docs/sdlc/005-test/intent.md"',
+      {},
+      { repoRoot: repo },
+    );
+    expect(denyNpmPublish.decision).toBe("deny");
+
+    // G2 via npm run lens:assemble -- review -> ASK
+    const askNpmReview = checkShellCommand(
+      "npm run lens:assemble -- review --phase design --target schema --artifact docs/sdlc/005-test/design/schema.md --round 1",
+      {},
+      { repoRoot: repo },
+    );
+    expect(askNpmReview.decision).toBe("ask");
+
+    // G4 via npm run telemetry:publish on fresh approved artifact -> ASK (unless plan_authorized)
+    writeGateReceipt({ phase: "intent", artifactPath: intentFile, round: 2, root: repo });
+    const askNpmPublish = checkShellCommand(
+      "npm run telemetry:publish -- --phase intent --artifact docs/sdlc/005-test/intent.md",
+      {},
+      { repoRoot: repo },
+    );
+    expect(askNpmPublish.decision).toBe("ask");
+
+    const allowPlanAuthorized = checkShellCommand(
+      "npm run telemetry:publish -- --phase build --target schema --gate local --tier standard --issue 41 --approval-status plan_authorized",
+      {},
+      { repoRoot: repo },
+    );
+    expect(allowPlanAuthorized.decision).toBe("allow");
+
+    // Verify synced four-tool permission files cover safe loop allowlists & human-authority denies
+    const claudeSettings = JSON.parse(fs.readFileSync(".claude/settings.json", "utf8"));
+    expect(claudeSettings.permissions.allow).toContain("Bash(npm run check:*)");
+    expect(claudeSettings.permissions.deny).toContain("Bash(gh pr merge*)");
+    const codexRules = fs.readFileSync(".codex/rules/default.rules", "utf8");
+    expect(codexRules).toContain('pattern = ["gh", "pr", "merge"]');
+    expect(codexRules).toContain('pattern = ["npm", "run", "check:tier0"]');
   });
 });

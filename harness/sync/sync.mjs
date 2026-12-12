@@ -182,15 +182,51 @@ export function buildDesiredOutputs(root = REPO_ROOT) {
   }
   const claudeSettings = {
     permissions: {
+      allow: [
+        "Bash(npm run check:*)",
+        "Bash(npm run test:*)",
+        "Bash(npm run lint:*)",
+        "Bash(npm run harness:*)",
+        "Bash(npm run format*)",
+        "Bash(npm run typecheck*)",
+        "Bash(npm run frontier*)",
+        "Bash(npm run jev:*)",
+        "Bash(npm run context:pack*)",
+        "Bash(npm run telemetry:status*)",
+        "Bash(npm run telemetry:flush*)",
+        "Bash(npm run telemetry:evidence*)",
+        "Bash(npm run build:epic*)",
+        "Bash(node harness/scripts/context-pack.mjs*)",
+        "Bash(node harness/scripts/frontier.mjs*)",
+        "Bash(node harness/scripts/gate-receipt.mjs*)",
+        "Bash(node harness/scripts/jev-*.mjs*)",
+        "Bash(node harness/scripts/lens-assemble.mjs route*)",
+        "Bash(node harness/scripts/lens-assemble.mjs judge*)",
+        "Bash(node harness/scripts/pr-listen.mjs*)",
+        "Bash(node harness/scripts/epic-build.mjs*)",
+        "Bash(git status*)",
+        "Bash(git diff*)",
+        "Bash(git log*)",
+        "Bash(gh issue list*)",
+        "Bash(gh pr view*)",
+        "Bash(gh pr checks*)",
+      ],
       deny: [
         "Read(./.env)",
         "Read(./.env.*)",
+        "Read(**/*.pem)",
+        "Read(**/*.key)",
         "Edit(./.env)",
         "Edit(./.env.*)",
         "Bash(git push --force*)",
         "Bash(git push -f *)",
         "Bash(git reset --hard*)",
         "Bash(git clean -fd*)",
+        "Bash(git branch -D main*)",
+        "Bash(git branch -D master*)",
+        "Bash(gh pr merge*)",
+        "Bash(gh pr review *--approve*)",
+        "Bash(gh pr review *-a*)",
       ],
     },
     hooks: {
@@ -279,24 +315,129 @@ export function buildDesiredOutputs(root = REPO_ROOT) {
   };
   outputs.set(".codex/hooks.json", `${JSON.stringify(codexHooks, null, 2)}\n`);
 
+  const codexBlockRules = [
+    {
+      pattern: ["git", "push", "--force"],
+      justification: "Destructive force-push is forbidden; use normal PR branches.",
+      match: ["git push --force origin main"],
+      not_match: ["git push origin wi/1-demo"],
+    },
+    {
+      pattern: ["git", "push", "-f"],
+      justification: "Destructive force-push (-f) is forbidden; use normal PR branches.",
+      match: ["git push -f origin main"],
+      not_match: ["git push origin wi/1-demo"],
+    },
+    {
+      pattern: ["git", "reset", "--hard"],
+      justification: "Destructive git reset --hard is forbidden.",
+      match: ["git reset --hard HEAD~1"],
+      not_match: ["git status"],
+    },
+    {
+      pattern: ["git", "clean", "-f"],
+      justification: "Destructive git clean -f is forbidden.",
+      match: ["git clean -fd"],
+      not_match: ["git status"],
+    },
+    {
+      pattern: ["git", "branch", "-D", "main"],
+      justification: "Deleting default branch main is forbidden.",
+      match: ["git branch -D main"],
+      not_match: ["git branch -d improve/demo"],
+    },
+    {
+      pattern: ["git", "branch", "-D", "master"],
+      justification: "Deleting default branch master is forbidden.",
+      match: ["git branch -D master"],
+      not_match: ["git branch -d improve/demo"],
+    },
+    {
+      pattern: ["gh", "pr", "merge"],
+      justification: "PR merges require explicit human authority.",
+      match: ["gh pr merge 40"],
+      not_match: ["gh pr view 40"],
+    },
+  ];
+  const codexAllowRules = [
+    { pattern: ["npm", "run", "check:tier0"], justification: "Safe deterministic Tier 0 suite." },
+    {
+      pattern: ["npm", "run", "check:gate-freshness"],
+      justification: "Safe SHA-256 freshness check.",
+    },
+    { pattern: ["npm", "run", "test:tier1"], justification: "Safe Tier 1 Vitest suite." },
+    { pattern: ["npm", "run", "lint:rubrics"], justification: "Safe rubric linter." },
+    { pattern: ["npm", "run", "lint:skills"], justification: "Safe skill linter." },
+    { pattern: ["npm", "run", "lint:artifacts"], justification: "Safe artifact linter." },
+    { pattern: ["npm", "run", "lint:kb"], justification: "Safe KB linter." },
+    { pattern: ["npm", "run", "lint:docs-truth"], justification: "Safe docs-truth linter." },
+    { pattern: ["npm", "run", "lint:secrets"], justification: "Safe secret linter." },
+    { pattern: ["npm", "run", "lint:biome"], justification: "Safe Biome check." },
+    { pattern: ["npm", "run", "format"], justification: "Safe Biome formatter." },
+    { pattern: ["npm", "run", "typecheck"], justification: "Safe TypeScript typecheck." },
+    { pattern: ["npm", "run", "harness:check"], justification: "Safe four-tool drift check." },
+    { pattern: ["npm", "run", "harness:sync"], justification: "Safe four-tool adapter sync." },
+    { pattern: ["npm", "run", "harness:doctor"], justification: "Safe preflight doctor." },
+    { pattern: ["npm", "run", "frontier"], justification: "Safe Exploration Tree CLI." },
+    { pattern: ["npm", "run", "jev:frontier"], justification: "Safe System-1 frontier router." },
+    { pattern: ["npm", "run", "context:pack"], justification: "Safe context-pack builder." },
+    { pattern: ["npm", "run", "telemetry:status"], justification: "Safe WI status marker." },
+    { pattern: ["npm", "run", "telemetry:flush"], justification: "Safe telemetry queue flush." },
+    { pattern: ["npm", "run", "telemetry:evidence"], justification: "Safe PR evidence upsert." },
+    { pattern: ["npm", "run", "build:epic"], justification: "Safe epic DAG orchestrator." },
+    {
+      pattern: ["node", "harness/scripts/context-pack.mjs"],
+      justification: "Safe context-pack CLI.",
+    },
+    {
+      pattern: ["node", "harness/scripts/frontier.mjs"],
+      justification: "Safe Exploration Tree CLI.",
+    },
+    {
+      pattern: ["node", "harness/scripts/gate-receipt.mjs"],
+      justification: "Safe gate receipt CLI.",
+    },
+    {
+      pattern: ["node", "harness/scripts/jev-frontier.mjs"],
+      justification: "Safe Jev frontier CLI.",
+    },
+    { pattern: ["node", "harness/scripts/jev-triage.mjs"], justification: "Safe Jev triage CLI." },
+    {
+      pattern: ["node", "harness/scripts/lens-assemble.mjs", "route"],
+      justification: "Safe lens router.",
+    },
+    {
+      pattern: ["node", "harness/scripts/lens-assemble.mjs", "judge"],
+      justification: "Safe judge assembler.",
+    },
+    { pattern: ["node", "harness/scripts/pr-listen.mjs"], justification: "Safe PR listener CLI." },
+    { pattern: ["node", "harness/scripts/epic-build.mjs"], justification: "Safe epic-build CLI." },
+    { pattern: ["git", "status"], justification: "Read-only git status." },
+    { pattern: ["git", "diff"], justification: "Read-only git diff." },
+    { pattern: ["git", "log"], justification: "Read-only git log." },
+    { pattern: ["gh", "issue", "list"], justification: "Read-only GitHub issue list." },
+    { pattern: ["gh", "pr", "view"], justification: "Read-only GitHub PR view." },
+    { pattern: ["gh", "pr", "checks"], justification: "Read-only GitHub PR checks." },
+  ];
+
+  const renderCodexRule = (r, decision) =>
+    [
+      "prefix_rule(",
+      `    pattern = [${r.pattern.map((s) => JSON.stringify(s)).join(", ")}],`,
+      `    decision = "${decision}",`,
+      `    justification = ${JSON.stringify(r.justification)},`,
+      ...(r.match ? [`    match = [${r.match.map((s) => JSON.stringify(s)).join(", ")}],`] : []),
+      ...(r.not_match
+        ? [`    not_match = [${r.not_match.map((s) => JSON.stringify(s)).join(", ")}],`]
+        : []),
+      ")",
+      "",
+    ].join("\n");
+
   const codexRules = [
     GENERATED_HEADER_HASH.trimEnd(),
-    "prefix_rule(",
-    `    pattern = ["git", "push", "--force"],`,
-    `    decision = "block",`,
-    `    justification = "Destructive force-push is forbidden; use normal PR branches.",`,
-    `    match = ["git push --force origin main"],`,
-    `    not_match = ["git push origin wi/1-demo"],`,
-    ")",
-    "",
-    "prefix_rule(",
-    `    pattern = ["git", "reset", "--hard"],`,
-    `    decision = "block",`,
-    `    justification = "Destructive git reset --hard is forbidden.",`,
-    `    match = ["git reset --hard HEAD~1"],`,
-    `    not_match = ["git status"],`,
-    ")",
-    "",
+    ...codexBlockRules.map((r) => renderCodexRule(r, "block")),
+    ...codexAllowRules.map((r) => renderCodexRule(r, "allow")),
   ].join("\n");
   outputs.set(".codex/rules/default.rules", codexRules);
 

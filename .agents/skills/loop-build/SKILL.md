@@ -44,7 +44,8 @@ switch mode:
 
 ```pseudo
 procedure wi_local_gate_and_integrate(epic, wi, flags):
-  run("npm run check:tier0 && npm run test:tier1")  # cap 3 attempts / 2 consecutive repeats
+  run("npm run check:tier0")  # cap 3 attempts / 2 consecutive repeats
+  run("npm run test:tier1")
   run("git diff <base>...HEAD > /tmp/wi-diff.patch")
   if tier in ["routine", "expedited"]:
     run("node harness/scripts/jev-tier-check.mjs --diff /tmp/wi-diff.patch --tier <tier>")
