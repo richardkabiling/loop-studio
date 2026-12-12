@@ -171,10 +171,9 @@ describe("harness-runtime deterministic guards across 4 tools", () => {
     }
   });
 
-  it("allows legitimate gh read, create, comment, and reply commands including --body mentioning approve/-a", () => {
+  it("allows legitimate gh read, comment, and reply commands and asks on gh pr create (G4)", () => {
     const allowedCommands = [
       "gh pr view 21 --json state,baseRefName,statusCheckRollup",
-      "gh pr create --title 'feat: guard' --body 'ready'",
       "gh pr comment 21 --body 'evidence update'",
       "gh pr review 21 --comment --body 'human must --approve or -a before merge'",
       "gh api repos/owner/repo/pulls/21/comments -f body='factual reply'",
@@ -194,6 +193,17 @@ describe("harness-runtime deterministic guards across 4 tools", () => {
       });
       expect(claude.exitCode).toBe(0);
     }
+
+    // G4: `gh pr create` requires human confirmation (`ask`) unless LOOP_ALLOW_PUBLISH=1
+    const prCreateAsk = runHookAdapter("agy", {
+      hookEventName: "PreToolUse",
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: "gh pr create --title 'feat: guard' --body 'ready'" },
+      },
+    });
+    expect(prCreateAsk.exitCode).toBe(0);
+    expect(JSON.parse(prCreateAsk.stdout).decision).toBe("ask");
   });
 
   it("enforces worktree write confinement and relative owned_paths/protected/test evaluation via LOOP_WORKTREE_ROOT", () => {

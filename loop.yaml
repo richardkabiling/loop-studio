@@ -181,6 +181,19 @@ system1_guards:
     tag_min_prob: 0.5
     max_state_chars: 64000
     fallback_on_missing_key_or_error: structural_warn
+  frontier:
+    script: harness/scripts/jev-frontier.mjs
+    concurrency: 4
+    formulation: settledChoice + grapesChoice + priorNoulChoice # 4-way settle, 6-way GRAPES route, top-down strict-tree parent placement
+    evidence_min_prob: 0.7
+    human_decision_min_prob: 0.7
+    decompose_min_prob: 0.7
+    grounded_for_grill_min_prob: 0.7
+    place_belongs_min_prob: 0.7
+    place_child_min_prob: 0.65
+    place_margin_min: 0.2
+    max_state_chars: 64000
+    fallback_on_missing_key_or_error: deterministic_fallback
 
 telemetry:
   schema_version: "1.0"
@@ -266,7 +279,7 @@ phases:
     per_work_item: true
     artifact: "Branch epic/<num>-<slug> -> PR to main (epic default) | PR on wi/<issue-num>-<slug> (WI / fast-tier / opt-in trunk)"
     steps:
-      frontier_exploration: empty # Empty on standard; brief inline confirm on routine/expedited/emergency
+      frontier_exploration: disabled # Pre-settled upstream; skips Step 1 Exploration Tree and jumps directly to Authoring
       authoring: required
       local_gate: required
       distributed_gate: required # Mandatory CI + PR

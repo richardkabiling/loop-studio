@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { ingestGateFindings, resolveFrontierPath } from "./frontier.mjs";
+import { writeGateReceipt } from "./gate-receipt.mjs";
 import {
   REPO_ROOT,
   loadProportionalityNotes,
@@ -891,6 +893,46 @@ if (isMain) {
         `[route] Missing System-2 judgments for escalated finding(s): ${merged.summary.missingEscalatedIds.join(", ")}`,
       );
       process.exit(1);
+    }
+
+    // Auto-ingest verify/escalate findings into Exploration Tree when --frontier-file or --epic is given
+    const reEntryFindings = [
+      ...(merged.frontier_plan?.autonomous_exploration_items || []),
+      ...(merged.frontier_plan?.human_escalation_items || []),
+    ];
+    if (reEntryFindings.length > 0 && (args["frontier-file"] || args.epic)) {
+      const fPath = resolveFrontierPath({
+        epic: args.epic || "unknown",
+        phase: args.phase || "design",
+        target: args.target || null,
+        file: args["frontier-file"] || null,
+      });
+      merged.frontier_reentry = ingestGateFindings(fPath, {
+        epic: args.epic || "unknown",
+        phase: args.phase || "design",
+        target: args.target || null,
+        origin: args["source-gate"] === "distributed" ? "distributed_gate" : "local_gate",
+        findings: reEntryFindings,
+      });
+    }
+
+    // Record SHA-256 freshness receipt when --artifact is passed and route exited cleanly
+    if (args.artifact && !merged.summary.nextRound.needsNextRound) {
+      const { receiptPath, receipt } = writeGateReceipt({
+        phase: args.phase || "design",
+        artifactPath: args.artifact,
+        target: args.target || null,
+        round: Number(args.round || 1),
+        tier0Passed: true,
+        lensClean: true,
+        routeSummary: merged.summary,
+      });
+      merged.gate_receipt = { receiptPath, artifact_sha256: receipt.artifact_sha256 };
+    }
+
+    if (typeof args.out === "string") {
+      fs.mkdirSync(path.dirname(args.out), { recursive: true });
+      fs.writeFileSync(args.out, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
     }
     console.log(JSON.stringify(merged, null, 2));
   } else {

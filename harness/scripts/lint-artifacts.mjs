@@ -80,8 +80,17 @@ export function lintArtifacts(root = REPO_ROOT) {
       for (const f of fs.readdirSync(designDir)) {
         if (!f.endsWith(".md")) continue;
         const targetId = f.replace(/\.md$/, "");
+        const absDesign = path.join(designDir, f);
         if (validTargets && !validTargets.has(targetId)) {
-          errors.push(`${relPath(path.join(designDir, f), root)}: unknown target '${targetId}'`);
+          errors.push(`${relPath(absDesign, root)}: unknown target '${targetId}'`);
+        }
+        // Verify cited research/*.md links exist on disk
+        const rawDesign = readText(absDesign);
+        for (const m of rawDesign.matchAll(/`?(research\/[a-zA-Z0-9._/-]+\.md)`?/g)) {
+          const ref = m[1];
+          if (!fs.existsSync(path.join(root, ref))) {
+            errors.push(`${relPath(absDesign, root)}: cited research file '${ref}' does not exist`);
+          }
         }
       }
     }

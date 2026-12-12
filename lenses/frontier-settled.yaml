@@ -1,0 +1,31 @@
+id: frontier-settled
+kind: frontier_rubric
+purpose: Judges whether an open Exploration Tree node has sufficient grounded resolution to exit Frontier Exploration (execution never directly marks a node settled).
+question: Given the ancestor path, phase ceiling/floor, and CURRENT NODE history, what is the settlement status of CURRENT NODE for this phase?
+values:
+  - key: settled
+    description: Resolved with concrete, verifiable evidence matching the question — cited repo file/line or primary-source proof for factual unknowns, or an explicit actor='human' answer/verdict in HISTORY for subjective/scope/contract/prototype choices — with zero open sub-questions remaining.
+  - key: unsettled
+    description: Still missing required factual proof, codebase inspection, external primary-source citation, option assessment, hands-on prototype verdict, or explicit human decision; requires another GRAPES step before Authoring.
+  - key: defer_downstream
+    description: Valid concern that belongs to a later SDLC phase (below PHASE FLOOR, e.g. code-level helper details during Design or implementation slicing during Intent); park in handoff/deferred log without blocking current-phase Authoring.
+  - key: out_of_scope
+    description: Explicitly excluded by upstream Non-Goals, already contradicted by settled scope, or irrelevant noise; drop without deferring or blocking Authoring.
+diagnostics:
+  - key: evidence_grounded
+    question: Does CURRENT NODE (or its ANCESTOR PATH) contain concrete, verifiable evidence (repo file/line, primary-source citation, or explicit human confirmation) supporting its resolution?
+    true_criteria: History cites an existing repo path/symbol, a primary-source URL/research note, or an explicit actor='human' answer/verdict directly answering CURRENT NODE.
+    false_criteria: History contains only the initial seed, unverified agent assertions, vague prose without citations, or evidence answering a different question.
+  - key: requires_human_decision
+    question: Does resolving CURRENT NODE require a subjective design choice, scope/priority tradeoff, contract boundary, or hands-on prototype verdict that only the human maintainer may decide?
+    true_criteria: Multiple valid options exist with subjective, UX, scope, or risk tradeoffs, or a prototype needs a human verdict, and no actor='human' decision answers it yet.
+    false_criteria: The question is purely factual/verifiable from the codebase or primary sources, or an explicit actor='human' decision already answers CURRENT NODE in history.
+  - key: needs_decomposition
+    question: Does CURRENT NODE's latest GRAPES history entry expose multiple distinct in-phase sub-questions or a newly uncovered follow-up decision not yet listed in EXISTING TREE QUESTIONS?
+    true_criteria: Latest history names 2+ distinct unresolved sub-decisions or introduces a brand-new in-phase follow-up constraint absent from EXISTING TREE QUESTIONS.
+    false_criteria: CURRENT NODE is already atomic and every sub-question or follow-up mentioned in history is already tracked in EXISTING TREE QUESTIONS or belongs below PHASE FLOOR.
+hard_invariants:
+  - "Pre-Jev G0: open children > 0 -> unsettled; empty history -> unsettled; depth >= max_depth -> cap decomposition."
+  - "Post-Jev G0: needs_decomposition >= 0.70 -> flag expansion_required (jump to Step 5 Expand Tree before settling)."
+  - "Post-Jev G0: requires_human_decision >= 0.70 AND no actor=='human' in node.history[] -> force unsettled."
+  - "Post-Jev G0: evidence_grounded < 0.70 (fail-closed) -> cannot settle as 'settled'; force unsettled."

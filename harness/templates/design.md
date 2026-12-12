@@ -32,6 +32,10 @@ status: draft
 
 - <!-- Link any ADR files under ../adr/ or write "None" -->
 
+## Settled Decisions (Exploration Tree Log)
+
+<!-- Paste output of `node harness/scripts/frontier.mjs render --epic <epic> --phase design --target <target>` -->
+
 ## Verification Strategy (Tier 0–3)
 
 - **Tier 0:**
