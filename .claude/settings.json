@@ -1,14 +1,50 @@
 {
   "permissions": {
+    "allow": [
+      "Bash(npm run check:*)",
+      "Bash(npm run test:*)",
+      "Bash(npm run lint:*)",
+      "Bash(npm run harness:*)",
+      "Bash(npm run format*)",
+      "Bash(npm run typecheck*)",
+      "Bash(npm run frontier*)",
+      "Bash(npm run jev:*)",
+      "Bash(npm run context:pack*)",
+      "Bash(npm run telemetry:status*)",
+      "Bash(npm run telemetry:flush*)",
+      "Bash(npm run telemetry:evidence*)",
+      "Bash(npm run build:epic*)",
+      "Bash(node harness/scripts/context-pack.mjs*)",
+      "Bash(node harness/scripts/frontier.mjs*)",
+      "Bash(node harness/scripts/gate-receipt.mjs*)",
+      "Bash(node harness/scripts/jev-*.mjs*)",
+      "Bash(node harness/scripts/lens-assemble.mjs route*)",
+      "Bash(node harness/scripts/lens-assemble.mjs judge*)",
+      "Bash(node harness/scripts/pr-listen.mjs*)",
+      "Bash(node harness/scripts/epic-build.mjs*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(gh issue list*)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr checks*)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
       "Edit(./.env)",
       "Edit(./.env.*)",
       "Bash(git push --force*)",
       "Bash(git push -f *)",
       "Bash(git reset --hard*)",
-      "Bash(git clean -fd*)"
+      "Bash(git clean -fd*)",
+      "Bash(git branch -D main*)",
+      "Bash(git branch -D master*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh pr review *--approve*)",
+      "Bash(gh pr review *-a*)"
     ]
   },
   "hooks": {

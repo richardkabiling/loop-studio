@@ -14,7 +14,9 @@ procedure local_gate(epic, phase, target=null, artifact, supporting=[], anchors=
     run("npm run check:tier0")
     if touched_harness_or_code: run("npm run test:tier1")
   else:
-    run("npm run lint:artifacts && npm run lint:docs-truth && npm run lint:secrets")
+    run("npm run lint:artifacts")
+    run("npm run lint:docs-truth")
+    run("npm run lint:secrets")
 
   # 2. Context-less lens review (Round 1 default; Rounds 2-4 conditional on critical/major + fix/verify/escalate; Round 5+ human gate)
   round = 1
