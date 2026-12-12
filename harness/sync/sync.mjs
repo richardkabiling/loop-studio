@@ -326,6 +326,23 @@ export function syncHarness({ check = false, root = REPO_ROOT } = {}) {
     errors.push("CLAUDE.md must exist and import @AGENTS.md");
   }
 
+  // Check SKILL.md <= 16 KB budget across Loop Studio canonical loop* skills
+  const maxSkillBytes = loop.context_packs?.skill_max_bytes ?? 16384;
+  const skillsDir = path.join(root, ".agents", "skills");
+  if (fs.existsSync(skillsDir)) {
+    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !entry.name.startsWith("loop")) continue;
+      const skillFile = path.join(skillsDir, entry.name, "SKILL.md");
+      if (!fs.existsSync(skillFile)) continue;
+      const skillSize = fs.statSync(skillFile).size;
+      if (skillSize > maxSkillBytes) {
+        errors.push(
+          `.agents/skills/${entry.name}/SKILL.md is ${skillSize} bytes, exceeding ${maxSkillBytes}-byte skill budget`,
+        );
+      }
+    }
+  }
+
   const desired = buildDesiredOutputs(root);
   for (const [rel, content] of desired) {
     const abs = path.join(root, rel);

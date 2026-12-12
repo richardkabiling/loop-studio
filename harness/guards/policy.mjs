@@ -2,6 +2,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkFrontier, getFrontierPhaseMode, resolveFrontierPath } from "../scripts/frontier.mjs";
+import { verifyGateReceipt } from "../scripts/gate-receipt.mjs";
+import { parseFrontmatter } from "../scripts/lib.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, "../..");
@@ -482,6 +485,64 @@ export function checkShellCommand(command, env = process.env, options = {}) {
     return { decision: "deny", reason: HUMAN_AUTHORITY_DENY_REASONS.resolve };
   }
 
+  // G2: Human checkpoint before starting Round 1 non-build Local Gate lens review
+  if (
+    env.LOOP_ALLOW_LOCAL_GATE !== "1" &&
+    /\blens-assemble\.mjs\s+review\b/i.test(command) &&
+    /--phase\s+(intent|design|plan|improve)\b/i.test(command) &&
+    (!/--round\s+\d+/.test(command) || /--round\s+1\b/.test(command))
+  ) {
+    return {
+      decision: "ask",
+      reason: "Starting Local Gate Round 1 lens review. Confirm authoring draft is ready to gate.",
+    };
+  }
+
+  // G4: Block publishing draft artifacts or stale Local Gate receipts
+  if (/\bticket-telemetry\.mjs\s+(publish|file-issue)\b/i.test(command)) {
+    const artMatch = command.match(/--artifact\s+([^\s'"]+)/);
+    const phaseMatch = command.match(/--phase\s+([^\s'"]+)/);
+    const targetMatch = command.match(/--target\s+([^\s'"]+)/);
+    if (artMatch?.[1]) {
+      const resolvedRoot = safeRealpath(options.repoRoot || DEFAULT_REPO_ROOT);
+      const artAbs = path.isAbsolute(artMatch[1])
+        ? artMatch[1]
+        : path.join(resolvedRoot, artMatch[1]);
+      if (fs.existsSync(artAbs)) {
+        const { data } = parseFrontmatter(fs.readFileSync(artAbs, "utf8"));
+        if (data?.status === "draft") {
+          return {
+            decision: "deny",
+            reason: `Blocked telemetry publish: '${artMatch[1]}' still has status: draft. Approve and update status: approved first.`,
+          };
+        }
+        if (phaseMatch?.[1]) {
+          const check = verifyGateReceipt({
+            phase: phaseMatch[1],
+            artifactPath: artAbs,
+            target: targetMatch?.[1] || null,
+            root: resolvedRoot,
+          });
+          if (!check.ok && check.stale) {
+            return {
+              decision: "deny",
+              reason: check.reason,
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // G4: Human checkpoint before opening a PR
+  if (env.LOOP_ALLOW_PUBLISH !== "1" && /\bgh\s+pr\s+create\b/i.test(command)) {
+    return {
+      decision: "ask",
+      reason:
+        "Opening Pull Request via 'gh pr create'. Confirm Local Gate is fresh and PR is ready to publish.",
+    };
+  }
+
   return { decision: "allow", reason: "" };
 }
 
@@ -621,6 +682,84 @@ export function checkFileAccess(
       decision: "ask",
       reason: `Editing test file '${rel}' while LOOP_PROTECT_TESTS=1. Confirm this is a valid spec update, not weakening assertions.`,
     };
+  }
+
+  // G1: Phase-entry & Exploration Tree guard when creating a new SDLC phase artifact
+  const sdlcMatch = rel.match(
+    /^docs\/sdlc\/([^/]+)\/(?:(intent|plan)\.md|(work-items)\.json|design\/([^/]+)\.md)$/,
+  );
+  if (sdlcMatch && !fs.existsSync(targetAbs)) {
+    const epicSlug = sdlcMatch[1];
+    const docPhase = sdlcMatch[2] || (sdlcMatch[3] ? "plan" : "design");
+    const targetId = sdlcMatch[4] || null;
+    const epicDir = path.join(resolvedRepoRoot, "docs", "sdlc", epicSlug);
+    const intentPath = path.join(epicDir, "intent.md");
+
+    if (docPhase === "design" && fs.existsSync(intentPath)) {
+      const { data } = parseFrontmatter(fs.readFileSync(intentPath, "utf8"));
+      if (data?.status !== "approved") {
+        return {
+          decision: "deny",
+          reason: `Blocked creating '${rel}': upstream 'docs/sdlc/${epicSlug}/intent.md' is not status: approved.`,
+        };
+      }
+    }
+
+    if (docPhase === "plan" && fs.existsSync(intentPath)) {
+      const { data } = parseFrontmatter(fs.readFileSync(intentPath, "utf8"));
+      if (data?.status !== "approved") {
+        return {
+          decision: "deny",
+          reason: `Blocked creating '${rel}': upstream 'docs/sdlc/${epicSlug}/intent.md' is not status: approved.`,
+        };
+      }
+      if (Array.isArray(data?.targets)) {
+        const missingOrDraft = [];
+        for (const t of data.targets) {
+          const dPath = path.join(epicDir, "design", `${t}.md`);
+          if (!fs.existsSync(dPath)) {
+            missingOrDraft.push(`${t} (missing)`);
+          } else {
+            const { data: dData } = parseFrontmatter(fs.readFileSync(dPath, "utf8"));
+            if (dData?.status !== "approved") {
+              missingOrDraft.push(`${t} (${dData?.status || "draft"})`);
+            }
+          }
+        }
+        if (missingOrDraft.length > 0) {
+          return {
+            decision: "deny",
+            reason: `Blocked creating '${rel}': target design(s) not approved: ${missingOrDraft.join(", ")}.`,
+          };
+        }
+      }
+    }
+
+    const frontierMode = getFrontierPhaseMode(docPhase, resolvedRepoRoot);
+    if (frontierMode !== "disabled") {
+      const ledgerPath = resolveFrontierPath({
+        epic: epicSlug,
+        phase: docPhase,
+        target: targetId,
+        root: resolvedRepoRoot,
+      });
+      if (fs.existsSync(ledgerPath)) {
+        const fCheck = checkFrontier(ledgerPath, { phase: docPhase, root: resolvedRepoRoot });
+        if (!fCheck.ok) {
+          const targetFlag = targetId ? ` --target ${targetId}` : "";
+          return {
+            decision: "deny",
+            reason: `Blocked creating '${rel}': Frontier Exploration incomplete (${fCheck.errors.join("; ")}). Inspect '${normalizeRepoPath(ledgerPath, resolvedRepoRoot)}' via: node harness/scripts/frontier.mjs status --epic ${epicSlug} --phase ${docPhase}${targetFlag}`,
+          };
+        }
+      }
+      if (env.LOOP_ALLOW_PHASE_CREATE !== "1") {
+        return {
+          decision: "ask",
+          reason: `Creating phase artifact '${rel}'. Confirm Frontier Exploration (GRAPES / grilling / prototype verdict) is complete before Authoring.`,
+        };
+      }
+    }
   }
 
   return { decision: "allow", reason: "" };

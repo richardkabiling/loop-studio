@@ -1,0 +1,25 @@
+id: frontier-grapes
+kind: frontier_rubric
+purpose: Routes an unsettled Exploration Tree node to the single highest-leverage next GRAPES activity using strict 2-axis boundaries.
+question: Which single GRAPES activity should execute next to advance CURRENT NODE?
+values:
+  - key: scout
+    description: Broad initial orientation when affected repo areas, upstream phase artifacts, context-pack boundaries, or existing research/rubrics have not yet been surveyed (NOT targeted inspection of a known repo file; NOT external web/spec lookup).
+  - key: explore
+    description: Targeted inspection of THIS repository's code, schemas, scripts, guards, tests, or failure paths to answer a specific internal factual unknown (NOT external vendor docs; NOT broad unmapped orientation).
+  - key: research
+    description: Targeted verification against EXTERNAL primary sources (official vendor docs, open specs, first-party repos) to answer an external factual or capability unknown (NOT reading local repo files; NOT weighing already-known options).
+  - key: assess
+    description: Required repo and external facts are already gathered in ANCESTOR PATH + HISTORY, and 2+ concrete options with tradeoffs/risks must be structured into a grounded recommendation before grilling the human (NOT gathering missing facts).
+  - key: prototype
+    description: High-risk UI layout, interaction feel, or tricky state-machine/precedence behavior cannot be reliably judged on paper and needs an ephemeral throwaway demo in .loop-studio/scratch/ for hands-on validation.
+  - key: grill
+    description: Necessary repo facts, primary-source citations, and concrete option tradeoffs are already present in ANCESTOR PATH + HISTORY (or a scratch prototype is ready for verdict), and an explicit human decision is now required.
+diagnostics:
+  - key: grounded_for_grill
+    question: Are all necessary repo facts, primary-source citations, and concrete option tradeoffs already present in ANCESTOR PATH + HISTORY so the human can decide without doing legwork?
+    true_criteria: History/ancestors already include verified repo/external facts plus 2+ concrete options with a clear recommendation (or a ready scratch prototype path).
+    false_criteria: Facts are still unverified, fewer than 2 concrete options/tradeoffs are framed, or the node only has a raw seed with no Scout/Explore/Research/Assess grounding.
+routing_rules:
+  - "If argmax == 'grill' AND grounded_for_grill < 0.70 -> divert deterministically to 'scout'/'explore' (if no repo/research evidence exists) or 'assess' (if facts exist without structured options)."
+  - "Never directly mark a node settled after executing the routed GRAPES activity; append result to history[] and re-run frontier-settled on the next iteration."

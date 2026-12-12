@@ -8,6 +8,7 @@ oneOf:
   - $ref: "#/$defs/lens"
   - $ref: "#/$defs/triage"
   - $ref: "#/$defs/triage_axis"
+  - $ref: "#/$defs/frontier_rubric"
 
 $defs:
   phase_id:
@@ -255,3 +256,42 @@ $defs:
       disposition:
         type: string
         description: "Target disposition key declared in triage.dispositions."
+
+  frontier_diagnostic:
+    type: object
+    additionalProperties: false
+    required: [key, question, true_criteria, false_criteria]
+    properties:
+      key: { type: string, minLength: 1 }
+      question: { type: string, minLength: 1 }
+      true_criteria: { type: string, minLength: 1 }
+      false_criteria: { type: string, minLength: 1 }
+
+  frontier_rubric:
+    type: object
+    additionalProperties: false
+    description: "System-1 Frontier Exploration rubric (lenses/frontier-*.yaml) defining a contrastive choice and companion diagnostic nouls."
+    required: [id, kind, purpose, question, values, diagnostics]
+    properties:
+      id: { type: string, minLength: 1 }
+      kind:
+        type: string
+        enum: [frontier_rubric]
+      purpose: { type: string, minLength: 1 }
+      question: { type: string, minLength: 1 }
+      values:
+        type: array
+        minItems: 2
+        items:
+          $ref: "#/$defs/triage_axis_value"
+      diagnostics:
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/frontier_diagnostic"
+      hard_invariants:
+        type: array
+        items: { type: string, minLength: 1 }
+      routing_rules:
+        type: array
+        items: { type: string, minLength: 1 }

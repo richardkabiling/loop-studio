@@ -1,0 +1,167 @@
+{
+  "schema_version": "1.0",
+  "description": "Calibration eval cases for jev-frontier.mjs (frontier-settled, frontier-grapes, and top-down priorNoulChoice parent placement).",
+  "splits": {
+    "tune": [
+      {
+        "id": "FS-T1",
+        "router": "judge",
+        "expected": "settled",
+        "question": "What does harness/scripts/lint-kb.mjs currently enforce?",
+        "history": [
+          {
+            "step": "explore",
+            "actor": "agent",
+            "result": "Enforces kb/INDEX.md registration, checked_date, sources[], and relative link existence.",
+            "evidence": ["harness/scripts/lint-kb.mjs#L1-L62"]
+          }
+        ]
+      },
+      {
+        "id": "FS-T2",
+        "router": "judge",
+        "expected": "unsettled",
+        "question": "Should packages/schema standardize on Zod v4 or Ajv2020?",
+        "history": [
+          {
+            "step": "research",
+            "actor": "agent",
+            "result": "Zod v4 gives single TS source of truth; Ajv2020 adds zero deps.",
+            "evidence": ["research/composable-manifest-abstractions.md"]
+          }
+        ]
+      },
+      {
+        "id": "FS-T3",
+        "router": "judge",
+        "expected": "defer_downstream",
+        "question": "Which regex should parse YYYY-MM-DD inside helper parseDate()?",
+        "history": [
+          {
+            "step": "seed",
+            "actor": "agent",
+            "result": "Phase is design; code-level helper regex is below phase floor."
+          }
+        ]
+      },
+      {
+        "id": "FG-T1",
+        "router": "route",
+        "expected": "scout",
+        "question": "Design packages/schema contract",
+        "history": [
+          {
+            "step": "seed",
+            "actor": "upstream",
+            "result": "Starting design phase for schema target."
+          }
+        ]
+      },
+      {
+        "id": "FG-T2",
+        "router": "route",
+        "expected": "explore",
+        "question": "Does harness/guards/policy.mjs currently support ask decisions on file writes?",
+        "history": [
+          {
+            "step": "scout",
+            "actor": "agent",
+            "result": "Located harness/guards/policy.mjs via context-pack."
+          }
+        ]
+      },
+      {
+        "id": "FG-T3",
+        "router": "route",
+        "expected": "research",
+        "question": "Does Zod v4 support native Draft 2020-12 JSON Schema export with $ref cycles?",
+        "history": [
+          { "step": "scout", "actor": "agent", "result": "External library capability question." }
+        ]
+      },
+      {
+        "id": "FG-T4",
+        "router": "route",
+        "expected": "grill",
+        "question": "Zod v4 vs Ajv2020 for packages/schema?",
+        "history": [
+          {
+            "step": "research",
+            "actor": "agent",
+            "result": "Verified Zod v4 z.toJSONSchema() Draft 2020-12 support.",
+            "evidence": ["research/composable-manifest-abstractions.md"]
+          },
+          {
+            "step": "assess",
+            "actor": "agent",
+            "result": "Option A: Zod v4 (single TS source of truth, 1 dep). Option B: Ajv2020 (0 new deps, manual TS types). Recommend Option A."
+          }
+        ]
+      },
+      {
+        "id": "FP-T1",
+        "router": "place",
+        "expected_parent": "FR-1.2",
+        "question": "How should HumanWaiver.expires_at validate against approved_at?",
+        "children": [
+          { "id": "FR-1.1", "question": "Schema validation library (Zod v4 vs Ajv2020)" },
+          { "id": "FR-1.2", "question": "Human floor waiver storage and validation rules" }
+        ]
+      },
+      {
+        "id": "FP-T2",
+        "router": "place",
+        "expected_parent": "FR-1",
+        "question": "Ensure loop.yaml path normalization works identically on Windows and Linux",
+        "children": [
+          { "id": "FR-1.1", "question": "Schema validation library (Zod v4 vs Ajv2020)" },
+          { "id": "FR-1.2", "question": "Human floor waiver storage and validation rules" }
+        ]
+      }
+    ],
+    "holdout": [
+      {
+        "id": "FS-H1",
+        "router": "judge",
+        "expected": "settled",
+        "question": "Where should Studio live-session bridge schemas live?",
+        "history": [
+          {
+            "step": "assess",
+            "actor": "agent",
+            "result": "Option A: packages/server. Option B: packages/schema."
+          },
+          {
+            "step": "grill",
+            "actor": "human",
+            "result": "Keep packages/schema strictly for loop.yaml; put bridge schemas in packages/server."
+          }
+        ]
+      },
+      {
+        "id": "FG-H1",
+        "router": "route",
+        "expected": "prototype",
+        "question": "Does the 7-domain recursive Loop tree zoom and pre-apply diff drawer feel intuitive in a narrow split pane?",
+        "history": [
+          {
+            "step": "research",
+            "actor": "agent",
+            "result": "Evaluated A2UI, AG-UI, json-render, MCP Apps.",
+            "evidence": ["research/composable-agent-ui-toolkits.md"]
+          }
+        ]
+      },
+      {
+        "id": "FP-H1",
+        "router": "place",
+        "expected_parent": "FR-1",
+        "question": "How do both schema validation and waiver rules interact with offline CLI recovery mode?",
+        "children": [
+          { "id": "FR-1.1", "question": "Schema validation library (Zod v4 vs Ajv2020)" },
+          { "id": "FR-1.2", "question": "Human floor waiver storage and validation rules" }
+        ]
+      }
+    ]
+  }
+}
