@@ -4,6 +4,8 @@ Disclosed single-source procedure for Step 3 (**Local Gate**) and Step 4 (**Dist
 
 ## Step 3: Local Gate (Deterministic -> Context-less Lenses -> Freshness Receipt)
 
+*Step-transition rule:* Before entering Local Gate from Authoring (and before handing over from Local Gate to Distributed Gate), share a brief summary of what was authored/verified and what comes next (skip only when the phase is completely finished).
+
 ```pseudo
 procedure local_gate(epic, phase, target=null, artifact, supporting=[], anchors=[]):
   # 1. Deterministic checks first (cap: 3 attempts / 2 consecutive identical repeats)
@@ -74,14 +76,18 @@ procedure local_gate(epic, phase, target=null, artifact, supporting=[], anchors=
 
 ## Step 4: Distributed Gate (PR + CI + Bounded Listening)
 
+*Publish visibility rule:* Whenever executing any publish action (`telemetry:file-issue`, `telemetry:publish`, `telemetry:evidence`, `git push`, `gh pr create`, `telemetry:flush`), report what is being published (target issue/PR/branch/artifact) and its live status (`published`, `queued`, `pushed`, `opened`, or `flushed`) as it runs.
+
 ```pseudo
 procedure distributed_gate(pr_num, epic, phase, target=null):
   # GUARD G4: `gh pr create` asks confirmation; `gh pr merge` / `gh pr review --approve` / `resolveReviewThread` are hard-DENY'd
+  share_publish_status("telemetry:evidence", pr_num)
   run("npm run telemetry:evidence -- --pr <pr_num> --phase <phase> [--target <target>] ...")
   while true:
     outcome = run("node harness/scripts/pr-listen.mjs listen --pr <pr_num> --phase <phase> [--target <target>] [--timeout <sec>]")
     switch outcome.status:
       case "merged" | "closed":
+        share_publish_status("telemetry:flush", pr_num)
         run("npm run telemetry:flush")
         return FINAL_RECEIPT
       case "findings":

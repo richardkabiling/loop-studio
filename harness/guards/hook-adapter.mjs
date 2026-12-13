@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import { evaluateToolEvent } from "./policy.mjs";
+import { isSafeLoopCommand } from "./safe-commands.mjs";
 
 function parseToolPayload(tool, payload) {
   if (!payload || typeof payload !== "object") {
@@ -82,10 +83,14 @@ export function runHookAdapter(tool, payload, options = {}) {
     if (normalized.kind === "stop") {
       return { exitCode: 0, stdout: JSON.stringify({}), stderr: "" };
     }
-    const out =
-      result.decision === "allow"
-        ? { decision: "allow" }
-        : { decision: result.decision, reason: result.reason };
+    if (result.decision === "allow") {
+      const out = { decision: "allow" };
+      if (normalized.kind === "shell" && isSafeLoopCommand(normalized.command)) {
+        out.permissionOverrides = [`command(${normalized.command.trim()})`];
+      }
+      return { exitCode: 0, stdout: JSON.stringify(out), stderr: "" };
+    }
+    const out = { decision: result.decision, reason: result.reason };
     return { exitCode: 0, stdout: JSON.stringify(out), stderr: "" };
   }
 

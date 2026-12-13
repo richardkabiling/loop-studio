@@ -1,8 +1,11 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runHookAdapter } from "../../harness/guards/hook-adapter.mjs";
 import { checkFileAccess, checkShellCommand } from "../../harness/guards/policy.mjs";
+import { isSafeLoopCommand } from "../../harness/guards/safe-commands.mjs";
 import {
   addChildNode,
   checkFrontier,
@@ -349,7 +352,7 @@ describe("Exploration Tree (frontier.mjs), Jev frontier routers, freshness recei
     });
     expect(denyOpen.decision).toBe("deny");
 
-    // Settle frontier -> creating design/schema.md -> ASK
+    // Settle frontier -> creating design/schema.md -> ALLOW (no redundant ask once settled)
     logNodeResult(filePath, {
       nodeId: "FR-1",
       step: "grill",
@@ -358,11 +361,18 @@ describe("Exploration Tree (frontier.mjs), Jev frontier routers, freshness recei
       root: repo,
     });
     settleNode(filePath, { nodeId: "FR-1", summary: "Done", confirmedBy: "human", root: repo });
-    const askDesign = checkFileAccess("write", "docs/sdlc/005-test/design/schema.md", {
+    const allowDesign = checkFileAccess("write", "docs/sdlc/005-test/design/schema.md", {
       repoRoot: repo,
       env: {},
     });
-    expect(askDesign.decision).toBe("ask");
+    expect(allowDesign.decision).toBe("allow");
+
+    // G1 without any frontier ledger for a different target -> ASK
+    const askNoLedger = checkFileAccess("write", "docs/sdlc/005-test/design/kb.md", {
+      repoRoot: repo,
+      env: {},
+    });
+    expect(askNoLedger.decision).toBe("ask");
 
     // G1: creating plan.md before design/schema.md exists -> DENY
     const denyPlan = checkFileAccess("write", "docs/sdlc/005-test/plan.md", {
@@ -427,5 +437,109 @@ describe("Exploration Tree (frontier.mjs), Jev frontier routers, freshness recei
     const codexRules = fs.readFileSync(".codex/rules/default.rules", "utf8");
     expect(codexRules).toContain('pattern = ["gh", "pr", "merge"]');
     expect(codexRules).toContain('pattern = ["npm", "run", "check:tier0"]');
+    const cursorCli = JSON.parse(fs.readFileSync(".cursor/cli.json", "utf8"));
+    expect(cursorCli.permissions.allow).toContain("Shell(npm run check:*)");
+    expect(cursorCli.permissions.allow).toContain(
+      "Shell(node harness/scripts/lens-assemble.mjs judge*)",
+    );
+    expect(cursorCli.permissions.deny).toContain("Shell(gh pr merge*)");
+    const cursorPerms = JSON.parse(fs.readFileSync(".cursor/permissions.json", "utf8"));
+    expect(cursorPerms.terminalAllowlist).toContain("npm run check:");
+    expect(cursorPerms.terminalAllowlist).toContain("node harness/scripts/lens-assemble.mjs judge");
+  });
+
+  it("emits agy permissionOverrides for unchained safe loop commands only and asks on main commits/pushes during intent/design/plan", () => {
+    expect(isSafeLoopCommand("node harness/scripts/lens-assemble.mjs judge --phase design")).toBe(
+      true,
+    );
+    expect(isSafeLoopCommand("npm run lint:artifacts && rm -rf /")).toBe(false);
+    expect(isSafeLoopCommand("node harness/scripts/lens-assemble.mjs review --phase design")).toBe(
+      false,
+    );
+
+    const safeAgy = runHookAdapter("agy", {
+      hookEventName: "PreToolUse",
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: "node harness/scripts/lens-assemble.mjs judge --phase design" },
+      },
+    });
+    expect(JSON.parse(safeAgy.stdout)).toEqual({
+      decision: "allow",
+      permissionOverrides: ["command(node harness/scripts/lens-assemble.mjs judge --phase design)"],
+    });
+
+    const chainedAgy = runHookAdapter("agy", {
+      hookEventName: "PreToolUse",
+      toolCall: {
+        name: "run_command",
+        args: { CommandLine: "npm run lint:artifacts && git status" },
+      },
+    });
+    expect(JSON.parse(chainedAgy.stdout)).toEqual({ decision: "allow" });
+
+    // Initialize a temp git repo on main to verify intent/design/plan ASK vs build DENY
+    const gitRepo = makeTempRepo();
+    execFileSync("git", ["init", "-b", "main"], { cwd: gitRepo });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: gitRepo });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: gitRepo });
+    fs.writeFileSync(path.join(gitRepo, "README.md"), "# test\n", "utf8");
+    execFileSync("git", ["add", "README.md"], { cwd: gitRepo });
+    execFileSync("git", ["commit", "-m", "init"], { cwd: gitRepo });
+
+    for (const p of ["intent", "design", "plan"]) {
+      const commitAsk = checkShellCommand(
+        `LOOP_PHASE=${p} git commit -m "test"`,
+        {},
+        { repoRoot: gitRepo, cwd: gitRepo },
+      );
+      expect(commitAsk.decision).toBe("ask");
+
+      const pushAsk = checkShellCommand(
+        `LOOP_PHASE=${p} git push origin main`,
+        {},
+        { repoRoot: gitRepo, cwd: gitRepo },
+      );
+      expect(pushAsk.decision).toBe("ask");
+    }
+
+    const buildDeny = checkShellCommand(
+      'LOOP_PHASE=build git commit -m "test"',
+      {},
+      { repoRoot: gitRepo, cwd: gitRepo },
+    );
+    expect(buildDeny.decision).toBe("deny");
+
+    // Inline LOOP_PHASE=improve cannot downgrade an active env LOOP_PHASE=build context (LSI-1)
+    const buildNoDowngrade = checkShellCommand(
+      'LOOP_PHASE=improve git commit -m "sneaky"',
+      { LOOP_PHASE: "build" },
+      { repoRoot: gitRepo, cwd: gitRepo },
+    );
+    expect(buildNoDowngrade.decision).toBe("deny");
+
+    // Unset LOOP_PHASE on main still returns ASK, and '+' force-push refspec returns DENY (LSI-1/LSI-2)
+    const unsetPhaseMainAsk = checkShellCommand(
+      'git commit -m "unset phase"',
+      {},
+      { repoRoot: gitRepo, cwd: gitRepo },
+    );
+    expect(unsetPhaseMainAsk.decision).toBe("ask");
+
+    const plusForcePushDeny = checkShellCommand(
+      "git push origin +main",
+      {},
+      { repoRoot: gitRepo, cwd: gitRepo },
+    );
+    expect(plusForcePushDeny.decision).toBe("deny");
+
+    // Committing on epic/005-demo during intent is allowed
+    execFileSync("git", ["checkout", "-b", "epic/005-demo"], { cwd: gitRepo });
+    const epicAllow = checkShellCommand(
+      'LOOP_PHASE=intent git commit -m "intent"',
+      {},
+      { repoRoot: gitRepo, cwd: gitRepo },
+    );
+    expect(epicAllow.decision).toBe("allow");
   });
 });

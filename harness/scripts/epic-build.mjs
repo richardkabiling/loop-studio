@@ -542,9 +542,7 @@ export function initEpic({ root = REPO_ROOT, epic, ghStates = null }) {
   const { manifest } = resolved;
   const epicId = String(manifest.epic_id);
   const branchMode = manifest.branch_mode || "epic";
-  const epicBranch =
-    manifest.epic_branch ||
-    `epic/${parseIssueNum(manifest.github_epic) || epicId}-${manifest.slug}`;
+  const epicBranch = manifest.epic_branch || `epic/${epicId}-${manifest.slug}`;
 
   return withEpicLock(resolved.root, epicId, (paths) => {
     const prunedIntegrationWorktrees = pruneOrphanedIntegrationWorktrees(

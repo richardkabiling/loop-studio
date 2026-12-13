@@ -12,6 +12,7 @@ description: Runs the Intent phase of the Loop Studio SDLC harness (Exploration 
 ## 1. Frontier Exploration (Required)
 
 ```pseudo
+ensure_or_checkout_branch("epic/<epic-id>-<slug>", base="main")
 run("node harness/scripts/context-pack.mjs --phase intent --epic <epic_slug>")
 # Run harness/references/frontier-loop.md (GRAPES Exploration Tree until open_count == 0).
 # Stay strictly above the Intent floor: problem, actors, non-goals, policy invariants, EARS AC-### only.
@@ -42,10 +43,10 @@ run("npm run telemetry:publish -- --phase intent --gate local --tier standard --
 
 ```pseudo
 if choice == "Approve with PR":
-  pr_num = branch_push_and_open_pr("spec/<epic-id>-intent")  # GUARD G4 ASK
+  pr_num = branch_push_and_open_pr("intent/<epic-id>-<slug>", base="epic/<epic-id>-<slug>")  # GUARD G4 ASK
   # Delegates to distributed_gate() in harness/references/gate-protocol.md (`telemetry:evidence`, `pr-listen.mjs`, `telemetry:flush` on merge/close)
   distributed_gate(pr_num, epic_slug, phase="intent")
 else:
-  commit_and_push_main()
+  commit_and_push_branch("epic/<epic-id>-<slug>")
 write_handoff("docs/sdlc/<epic_slug>/handoffs/intent.md")
 ```

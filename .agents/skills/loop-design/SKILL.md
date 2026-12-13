@@ -15,6 +15,7 @@ Run once per affected target in `intent.md`. When multiple targets exist, presen
 
 ```pseudo
 assert upstream_approved("docs/sdlc/<epic_slug>/intent.md")
+ensure_or_checkout_branch("epic/<epic-id>-<slug>")
 run("node harness/scripts/context-pack.mjs --phase design --epic <epic_slug> --target <target_id>")
 # Run harness/references/frontier-loop.md (GRAPES Exploration Tree until open_count == 0):
 #   - Load .agents/skills/grilling/SKILL.md before grilling rounds.
@@ -46,10 +47,10 @@ run("npm run telemetry:publish -- --phase design --target <target_id> --gate loc
 
 ```pseudo
 if choice == "Approve with PR":
-  pr_num = branch_push_and_open_pr("spec/<epic-id>-design-<target_id>")  # GUARD G4 ASK
+  pr_num = branch_push_and_open_pr("design/<epic-id>-<target_id>", base="epic/<epic-id>-<slug>")  # GUARD G4 ASK
   # Delegates to distributed_gate() in harness/references/gate-protocol.md (`telemetry:evidence`, `pr-listen.mjs`, `telemetry:flush` on merge/close)
   distributed_gate(pr_num, epic_slug, phase="design", target=target_id)
 else:
-  commit_and_push_main()
+  commit_and_push_branch("epic/<epic-id>-<slug>")
 write_handoff("docs/sdlc/<epic_slug>/handoffs/design-<target_id>.md")
 ```
