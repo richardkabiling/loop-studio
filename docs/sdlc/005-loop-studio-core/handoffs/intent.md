@@ -8,7 +8,7 @@ next_phase: "design"
 
 ## Completed Artifacts
 
-- `docs/sdlc/005-loop-studio-core/intent.md` (`status: approved`, `github_epic: "#39"`, 16 EARS ACs `AC-001`–`AC-016`, 14 affected targets)
+- `docs/sdlc/005-loop-studio-core/intent.md` (`status: approved`, `github_epic: "#39"`, 15 EARS ACs `AC-001`–`AC-015`, 14 affected targets)
 - GitHub Parent Epic Issue: `#39` (`https://github.com/richardkabiling/loop-studio/issues/39`) with local-gate telemetry comment (`#issuecomment-7596355968`)
 - Friction log for later `/loop-improve`: `docs/sdlc/improve/20261211-post-pause-local-gate-freshness.md` (`status: draft`)
 
@@ -19,8 +19,7 @@ next_phase: "design"
 - **Components vs. opt-in agentic capabilities & `offline → search → research` control:** Deterministic UI components, zero-token in-context concept explainers, non-blocking readiness nudges, and `offline` curated catalog lookup work standalone; `search`, `research`, free-text `describe`, and agent recommendations are opt-in host-agent-delegated capabilities (zero separate LLM API keys inside Loop Studio; exact session-vs-node precedence UI mechanics to be settled in `loop-design`).
 - **Curated starter `kb/` baseline & token-efficiency discipline:** At least four stack families (`TypeScript/Node`, `Python`, `Go`, `Rust`), `T0`–`T5` validation guides, core AI review/loop strategies (basic review, context-less multi-lens review, deterministic-first gating, harness² meta-improvement loop), and five core SDLC skill areas; deterministic local tooling offloads mechanical setup work so agents consume bounded structured summaries rather than raw trees or full catalogs.
 - **Multi-tool + provider-agnostic distributed gates + self-validation:** Local installer and CLI across `agy`, Claude Code, Cursor, and Codex plus declarative custom tools (`>4`); VCS/CI-provider-agnostic runnable entrypoints for `T0`–`T5` local/CI checks and cross-machine PR review variants (maintainers own CI YAML wiring; Node 24+ and `git` assumed); pre-preview deterministic self-validation of generated harness/skill files (`AC-015`) and zero-silent-overwrite preview/approval (`AC-010`).
-- **Initial parity module catalog (`AC-016`):** Ships selectable, runnable modules achieving functional parity with this repo's SDLC harness (5-phase uniform 4-step workflows + handoffs, `GRAPES` Frontier Exploration, 3-level planning & multi-WI DAG/worktree build orchestration, Local Gate T0/T1 + context-less multi-lens review/triage + SHA-256 freshness receipts, deterministic safety/path-floor/tier/proportionality/test-integrity guards, Harness² `improve` loop, and context-pack / 4-tool sync / `doctor`). The orthogonal, vendor-neutral default starter preset (`AC-001`) is composed directly from this catalog with modified/uniform phase gates. System-1 classifier modules and VCS-specific CLI telemetry/PR-listener tooling are explicitly excluded from Epic 005.
-- **Internal harness decoupling:** This repository's own `./loop.yaml` and `harness/` remain completely untouched and independent of Loop Studio product packages during Epic 005.
+- **Internal harness decoupling:** This repository's own `./loop.yaml` and `harness/` remain completely independent of Loop Studio product packages during Epic 005.
 
 ## Deferred Items (Non-Blocking)
 
