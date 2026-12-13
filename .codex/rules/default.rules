@@ -56,6 +56,22 @@ prefix_rule(
 )
 
 prefix_rule(
+    pattern = ["gh", "pr", "review", "--approve"],
+    decision = "block",
+    justification = "PR approvals require explicit human authority.",
+    match = ["gh pr review --approve 40"],
+    not_match = ["gh pr review --comment 40"],
+)
+
+prefix_rule(
+    pattern = ["gh", "pr", "review", "-a"],
+    decision = "block",
+    justification = "PR approvals (-a) require explicit human authority.",
+    match = ["gh pr review -a 40"],
+    not_match = ["gh pr review --comment 40"],
+)
+
+prefix_rule(
     pattern = ["npm", "run", "check:tier0"],
     decision = "allow",
     justification = "Safe deterministic Tier 0 suite.",
@@ -215,6 +231,24 @@ prefix_rule(
     pattern = ["node", "harness/scripts/jev-triage.mjs"],
     decision = "allow",
     justification = "Safe Jev triage CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/jev-tier-check.mjs"],
+    decision = "allow",
+    justification = "Safe Jev tier-check CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/jev-proportionality-guard.mjs"],
+    decision = "allow",
+    justification = "Safe Jev proportionality-guard CLI.",
+)
+
+prefix_rule(
+    pattern = ["node", "harness/scripts/jev-test-guard.mjs"],
+    decision = "allow",
+    justification = "Safe Jev test-guard CLI.",
 )
 
 prefix_rule(

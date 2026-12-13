@@ -1,0 +1,50 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(npm run check:*)",
+      "Shell(npm run test:*)",
+      "Shell(npm run lint:*)",
+      "Shell(npm run harness:*)",
+      "Shell(npm run format*)",
+      "Shell(npm run typecheck*)",
+      "Shell(npm run frontier*)",
+      "Shell(npm run jev:*)",
+      "Shell(npm run context:pack*)",
+      "Shell(npm run telemetry:status*)",
+      "Shell(npm run telemetry:flush*)",
+      "Shell(npm run telemetry:evidence*)",
+      "Shell(npm run build:epic*)",
+      "Shell(node harness/scripts/context-pack.mjs*)",
+      "Shell(node harness/scripts/frontier.mjs*)",
+      "Shell(node harness/scripts/gate-receipt.mjs*)",
+      "Shell(node harness/scripts/jev-*.mjs*)",
+      "Shell(node harness/scripts/lens-assemble.mjs route*)",
+      "Shell(node harness/scripts/lens-assemble.mjs judge*)",
+      "Shell(node harness/scripts/pr-listen.mjs*)",
+      "Shell(node harness/scripts/epic-build.mjs*)",
+      "Shell(git status*)",
+      "Shell(git diff*)",
+      "Shell(git log*)",
+      "Shell(gh issue list*)",
+      "Shell(gh pr view*)",
+      "Shell(gh pr checks*)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Write(.env)",
+      "Write(.env.*)",
+      "Shell(git push --force*)",
+      "Shell(git push -f *)",
+      "Shell(git reset --hard*)",
+      "Shell(git clean -fd*)",
+      "Shell(git branch -D main*)",
+      "Shell(git branch -D master*)",
+      "Shell(gh pr merge*)",
+      "Shell(gh pr review *--approve*)",
+      "Shell(gh pr review *-a*)"
+    ]
+  }
+}

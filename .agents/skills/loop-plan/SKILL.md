@@ -13,8 +13,9 @@ description: Runs the Plan phase of the Loop Studio SDLC harness (optional Explo
 
 ```pseudo
 assert all_targets_designed_and_approved("docs/sdlc/<epic_slug>/intent.md")
+ensure_or_checkout_branch("epic/<epic-id>-<slug>")
 run("node harness/scripts/context-pack.mjs --phase plan --epic <epic_slug>")
-# Quietly default standard epics to branch_mode: epic (epic/<epic-num>-<slug>); never grill branch_mode unless user requests trunk.
+# Quietly default standard epics to branch_mode: epic (epic/<epic-id>-<slug>); never grill branch_mode unless user requests trunk.
 if slicing_or_dependency_tradeoffs_unsettled:
   settled_log = frontier_exploration(epic_slug, phase="plan", seed_input="Approved design/*.md")
 ```
@@ -26,7 +27,7 @@ if slicing_or_dependency_tradeoffs_unsettled:
 write_from_template("harness/templates/plan.md", "docs/sdlc/<epic_slug>/plan.md", { status: "draft" })
 write_work_items_manifest("docs/sdlc/<epic_slug>/work-items.json", {
   branch_mode: "epic",           # or "trunk" only if explicitly requested
-  epic_branch: "epic/<num>-<slug>",
+  epic_branch: "epic/<epic-id>-<slug>",
   # Acyclic depends_on[] DAG; non-empty disjoint owned_paths[] for concurrent WIs; github_issue: "#TBD"
 })
 ```
@@ -45,10 +46,10 @@ run("npm run telemetry:publish -- --phase plan --gate local --tier standard --ar
 
 ```pseudo
 if choice == "Approve with PR":
-  pr_num = branch_push_and_open_pr("spec/<epic-id>-plan")  # GUARD G4 ASK
+  pr_num = branch_push_and_open_pr("plan/<epic-id>-<slug>", base="epic/<epic-id>-<slug>")  # GUARD G4 ASK
   # Delegates to distributed_gate() in harness/references/gate-protocol.md (`telemetry:evidence`, `pr-listen.mjs`, `telemetry:flush` on merge/close)
   distributed_gate(pr_num, epic_slug, phase="plan")
 else:
-  commit_and_push_main()
+  commit_and_push_branch("epic/<epic-id>-<slug>")
 write_handoff("docs/sdlc/<epic_slug>/handoffs/plan.md")
 ```

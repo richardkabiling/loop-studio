@@ -361,18 +361,25 @@ export function checkShellCommand(command, env = process.env, options = {}) {
     }
   }
 
-  const inlineBuild = /\bLOOP_PHASE\s*=\s*["']?build["']?/i.test(command);
-  const phase = inlineBuild ? "build" : (env.LOOP_PHASE || "").toLowerCase();
+  const inlinePhaseMatch = command.match(
+    /\bLOOP_PHASE\s*=\s*["']?(intent|design|plan|build|improve)["']?/i,
+  );
+  const envPhase = (env.LOOP_PHASE || "").toLowerCase();
+  const inlinePhase = inlinePhaseMatch ? inlinePhaseMatch[1].toLowerCase() : "";
   const resolvedRepoRoot = safeRealpath(options.repoRoot || DEFAULT_REPO_ROOT);
   const cwd = options.cwd ? safeRealpath(options.cwd) : undefined;
   const commonRoot = resolveGitCommonRoot(cwd || env.LOOP_WORKTREE_ROOT || resolvedRepoRoot);
-  const activeInProgress =
-    !phase || phase === "build" ? loadActiveInProgressWorkItems(commonRoot) : [];
+  const activeInProgress = loadActiveInProgressWorkItems(commonRoot);
   const isBuildContext =
-    phase === "build" ||
-    (!phase && (Boolean(extractWorktreeRootFromPath(cwd || "")) || activeInProgress.length > 0));
+    envPhase === "build" ||
+    inlinePhase === "build" ||
+    Boolean(extractWorktreeRootFromPath(cwd || "")) ||
+    activeInProgress.length > 0;
+  const phase = isBuildContext ? "build" : inlinePhase || envPhase;
+  const isSpecEpicPhase =
+    !isBuildContext && phase !== "improve" && env.LOOP_ALLOW_MAIN_PHASE !== "1";
 
-  if (isBuildContext) {
+  if (isBuildContext || isSpecEpicPhase) {
     let effectiveCwd = cwd || null;
     for (const segment of splitShellSegments(command)) {
       const tokens = tokenizeShellSegment(segment);
@@ -415,6 +422,7 @@ export function checkShellCommand(command, env = process.env, options = {}) {
 
       if (subcmd === "commit" || subcmd === "merge" || subcmd === "cherry-pick") {
         if (
+          isBuildContext &&
           activeInProgress.length > 0 &&
           !extractWorktreeRootFromPath(gitTargetDir) &&
           (!env.LOOP_WORKTREE_ROOT || gitCPath || gitWorkTree || gitDirPath || effectiveCwd !== cwd)
@@ -426,9 +434,15 @@ export function checkShellCommand(command, env = process.env, options = {}) {
         }
         const branch = resolveCurrentGitBranch(gitTargetDir, resolvedGitDir);
         if (branch === "main" || branch === "master") {
+          if (isBuildContext) {
+            return {
+              decision: "deny",
+              reason: `Blocked 'git ${subcmd}' targeting '${branch}' during 'build'. Commit only on 'wi/*' worktree branches.`,
+            };
+          }
           return {
-            decision: "deny",
-            reason: `Blocked 'git ${subcmd}' targeting '${branch}' during 'build'. Commit only on 'wi/*' worktree branches.`,
+            decision: "ask",
+            reason: `Targeting '${branch}'${phase ? ` during '${phase}'` : ""}. Standard epic phases (intent, design, plan) belong on 'epic/<epic-id>-<slug>'; confirm if you intentionally want to '${subcmd}' on '${branch}'.`,
           };
         }
       }
@@ -437,28 +451,50 @@ export function checkShellCommand(command, env = process.env, options = {}) {
         const positionals = extractPushPositionals(args);
         const refspecs = positionals.slice(1);
         for (const refspec of refspecs) {
-          const dest = refspec.includes(":") ? refspec.split(":").pop() : refspec;
-          if (/^(?:refs\/heads\/)?(main|master)$/i.test(dest)) {
+          if (refspec.startsWith("+")) {
             return {
               decision: "deny",
               reason:
-                "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+                "Force-push via '+' refspec prefix is blocked; use normal fast-forward pushes.",
+            };
+          }
+          const dest = (refspec.includes(":") ? refspec.split(":").pop() : refspec).replace(
+            /^\+/,
+            "",
+          );
+          if (/^(?:refs\/heads\/)?(main|master)$/i.test(dest)) {
+            if (isBuildContext) {
+              return {
+                decision: "deny",
+                reason:
+                  "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+              };
+            }
+            return {
+              decision: "ask",
+              reason: `Direct push to '${dest}'${phase ? ` during '${phase}'` : ""}. Standard epic phases (intent, design, plan) push to 'epic/<epic-id>-<slug>'; confirm if you intentionally want to push to '${dest}'.`,
             };
           }
         }
         const needsCurrentBranchCheck =
           refspecs.length === 0 ||
           refspecs.some((r) => {
-            const dest = r.includes(":") ? r.split(":").pop() : r;
+            const dest = (r.includes(":") ? r.split(":").pop() : r).replace(/^\+/, "");
             return dest === "HEAD" || dest === "";
           });
         if (needsCurrentBranchCheck) {
           const branch = resolveCurrentGitBranch(gitTargetDir, resolvedGitDir);
           if (branch === "main" || branch === "master") {
+            if (isBuildContext) {
+              return {
+                decision: "deny",
+                reason:
+                  "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+              };
+            }
             return {
-              decision: "deny",
-              reason:
-                "Direct push to `main` is blocked during `build`. Push a `wi/` branch and open a PR.",
+              decision: "ask",
+              reason: `Direct push to '${branch}'${phase ? ` during '${phase}'` : ""}. Standard epic phases (intent, design, plan) push to 'epic/<epic-id>-<slug>'; confirm if you intentionally want to push to '${branch}'.`,
             };
           }
         }
@@ -773,6 +809,8 @@ export function checkFileAccess(
             reason: `Blocked creating '${rel}': Frontier Exploration incomplete (${fCheck.errors.join("; ")}). Inspect '${normalizeRepoPath(ledgerPath, resolvedRepoRoot)}' via: node harness/scripts/frontier.mjs status --epic ${epicSlug} --phase ${docPhase}${targetFlag}`,
           };
         }
+        // Frontier Exploration ledger exists and passed (open_count == 0): allow without redundant ask.
+        return { decision: "allow", reason: "" };
       }
       if (env.LOOP_ALLOW_PHASE_CREATE !== "1") {
         return {

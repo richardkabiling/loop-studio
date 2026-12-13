@@ -1,0 +1,31 @@
+{
+  "terminalAllowlist": [
+    "npm run check:",
+    "npm run test:",
+    "npm run lint:",
+    "npm run harness:",
+    "npm run format",
+    "npm run typecheck",
+    "npm run frontier",
+    "npm run jev:",
+    "npm run context:pack",
+    "npm run telemetry:status",
+    "npm run telemetry:flush",
+    "npm run telemetry:evidence",
+    "npm run build:epic",
+    "node harness/scripts/context-pack.mjs",
+    "node harness/scripts/frontier.mjs",
+    "node harness/scripts/gate-receipt.mjs",
+    "node harness/scripts/jev-",
+    "node harness/scripts/lens-assemble.mjs route",
+    "node harness/scripts/lens-assemble.mjs judge",
+    "node harness/scripts/pr-listen.mjs",
+    "node harness/scripts/epic-build.mjs",
+    "git status",
+    "git diff",
+    "git log",
+    "gh issue list",
+    "gh pr view",
+    "gh pr checks"
+  ]
+}

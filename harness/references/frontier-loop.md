@@ -20,7 +20,8 @@ procedure frontier_exploration(epic, phase, target=null, seed_input=null, from_g
   else:
     ledger = run("node harness/scripts/frontier.mjs init --epic <epic> --phase <phase> [--target <target>] --question <q> --seed <seed_input>")
 
-  while active = run("node harness/scripts/frontier.mjs next --file <ledger>") is non_empty:
+  while true:
+    while active = run("node harness/scripts/frontier.mjs next --file <ledger>") is non_empty:
     to_route = []
 
     # 1. JUDGE (Jev #1: lenses/frontier-settled.yaml; pre-Jev + post-Jev G0 invariants)
@@ -67,8 +68,15 @@ procedure frontier_exploration(epic, phase, target=null, seed_input=null, from_g
         run("node harness/scripts/frontier.mjs log --file <ledger> --node <node.id> --step grill --actor human --result <ans>")
         expand_tree(ledger, node, ans)
 
-  assert run("node harness/scripts/frontier.mjs check --file <ledger>") == OK
-  return run("node harness/scripts/frontier.mjs render --file <ledger>")  # embed as ## Settled Decisions
+    assert run("node harness/scripts/frontier.mjs check --file <ledger>") == OK
+    settled = run("node harness/scripts/frontier.mjs render --file <ledger>")  # embed as ## Settled Decisions
+    share_step_summary("Frontier Exploration", settled, next_step="Authoring")
+    # Pause when frontier empties: share what we have so far and ask if there is anything else to explore before handing over.
+    extra = ask_human_if_anything_else_to_explore()
+    if extra is non_empty:
+      run("node harness/scripts/frontier.mjs add --file <ledger> --parent FR-1 --question <extra>")
+      continue
+    return settled
 ```
 
 ## Tree Expansion & Tangent Placement (`Jev #3: place`)
